@@ -1,11 +1,9 @@
 /**
- * Milestone 6 — read-only `/ta-stats` command handler.
+ * Read-only `/ta-stats` command text builder.
  *
- * This module owns no engine state. It reads the already-written attribution
- * JSONL, selects the latest valid snapshot, formats it with the pure
- * `formatStats` helper, and delivers exactly one synthetic session message via
- * the runtime-verified `ctx.session.synthetic` route. It never writes a file,
- * schedules a model turn, reads a prompt argument, or touches global config.
+ * Accepts either a finalized snapshot selected from JSONL, or a live snapshot
+ * assembled from the correlator's active-session records. No writes, model
+ * turns, synthetic session input, network calls or content inspection.
  */
 import { readFileSync } from "node:fs";
 import type { CommandDefinition } from "@opencode/plugin/promise/command";
@@ -29,7 +27,9 @@ export interface StatsCommandDeps {
   readonly attributionPath: string;
   /** Injectable for tests; defaults to the real read-only fs reader. */
   readonly readFile?: (path: string) => string;
-  /** Injectable for tests; the plugin supplies `ctx.session.synthetic`. */
+  /** Preferred live snapshot for the invoking session, when available. */
+  readonly liveSnapshot?: unknown;
+  /** Injectable for tests; the legacy server command used synthetic delivery. */
   readonly deliver: (input: StatsSyntheticInput) => Promise<unknown> | void;
 }
 
@@ -60,54 +60,49 @@ const BAD_SNAPSHOT = "Token Attribution — snapshot is incomplete; no figures s
 export interface StatsTextDeps {
   readonly attributionPath: string;
   readonly readFile?: (path: string) => string;
+  readonly liveSnapshot?: unknown;
 }
 
-/**
- * Pure shared summary builder: reads the attribution JSONL and returns the
- * exact text to display. It performs no delivery, no model turn and no writes.
- * Both the legacy server handler and the native TUI command reuse this logic.
- */
+/** Build compact usage text from a live snapshot or the latest finalized one. */
 export function buildStatsText(deps: StatsTextDeps, input: StatsInvocation): StatsResult {
   const rawSessionID = safeScalar(input.sessionID);
   if (typeof rawSessionID !== "string" || rawSessionID.length === 0) {
     return { outcome: "invalid_session", sessionID: "unknown", text: "" };
   }
 
-  let raw: string;
-  try {
-    raw = (deps.readFile ?? ((path: string) => readFileSync(path, "utf8")))(deps.attributionPath);
-  } catch {
-    raw = "";
+  let snapshot: unknown;
+  if (deps.liveSnapshot !== undefined) {
+    snapshot = deps.liveSnapshot;
+  } else {
+    let raw: string;
+    try {
+      raw = (deps.readFile ?? ((path: string) => readFileSync(path, "utf8")))(deps.attributionPath);
+    } catch {
+      raw = "";
+    }
+    snapshot = selectLatestSnapshot(raw);
   }
 
-  const snapshot = selectLatestSnapshot(raw);
-  let text: string;
-  let outcome: StatsOutcome = "delivered";
   if (snapshot === undefined) {
-    text = NO_SNAPSHOT;
-    outcome = "no_snapshot";
-  } else {
-    try {
-      text = formatStats(snapshot, rawSessionID);
-    } catch {
-      text = BAD_SNAPSHOT;
-      outcome = "format_error";
-    }
+    return { outcome: "no_snapshot", sessionID: rawSessionID, text: NO_SNAPSHOT };
   }
-  return { outcome, sessionID: rawSessionID, text };
+  try {
+    return { outcome: "delivered", sessionID: rawSessionID, text: formatStats(snapshot, rawSessionID) };
+  } catch {
+    return { outcome: "format_error", sessionID: rawSessionID, text: BAD_SNAPSHOT };
+  }
 }
 
 /**
  * Legacy server-command handler, retained for the existing M6 unit suite.
- * It is no longer registered by the correlator plugin: the TUI command uses
- * `buildStatsText` directly and does not create synthetic session input.
+ * It is not registered by the correlator plugin.
  */
 export async function handleStatsCommand(
   deps: StatsCommandDeps,
   input: StatsInvocation,
 ): Promise<StatsResult> {
   const result = buildStatsText(
-    { attributionPath: deps.attributionPath, readFile: deps.readFile },
+    { attributionPath: deps.attributionPath, readFile: deps.readFile, liveSnapshot: deps.liveSnapshot },
     input,
   );
   if (result.outcome === "invalid_session") return result;
@@ -119,7 +114,6 @@ export async function handleStatsCommand(
       resume: false,
     });
   } catch {
-    // Never claim successful rendering when the delivery route failed.
     return { ...result, outcome: "delivery_failed" };
   }
   return result;
@@ -153,9 +147,6 @@ export function registerStatsCommand(
   ctx: StatsCommandContext,
   deps: StatsCommandDeps,
 ): Promise<Registration> {
-  // Test/mock contexts may not expose the command domain. Production V2
-  // contexts always do; a no-op registration keeps those legacy fixtures
-  // working without weakening the verified production path.
   if (!ctx || typeof ctx.command?.transform !== "function") {
     return Promise.resolve({ dispose: async () => undefined });
   }
