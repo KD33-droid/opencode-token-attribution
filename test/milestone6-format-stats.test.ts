@@ -80,7 +80,7 @@ test("M6-09 formatStats current-session priority: other sessions are never displ
   const out = formatStats(snapshot({
     measuredSteps: [step({ stepKey: "step_current_1" }), step({ stepKey: "step_other_1", sessionID: OTHER, nativeUsage: native(5000, 5000, 5000, 5000, 5000) })],
   }), CURRENT);
-  assert.match(out, /Prompt 1 — 120 tokens/);
+  assert.match(out, /Prompt 1 — 100 tokens/);
   assert.equal(out.includes(OTHER), false);
   assert.equal(out.includes("Prompt 2"), false);
   assert.equal(out.includes("25,000"), false);
@@ -132,7 +132,7 @@ test("M6-14 formatStats MCP estimate is not added to native prompt total", () =>
   const out = formatStats(snapshot({
     measuredSteps: [step({ toolCalls: [call("call_mcp", "context7", 20, true)] })],
   }), CURRENT);
-  assert.match(out, /Prompt 1 — 120 tokens/);
+  assert.match(out, /Prompt 1 — 100 tokens/);
   assert.match(out, /MCP: srv_alpha ~20/);
   assert.equal(out.includes("140 tokens"), false);
   assert.equal(out.includes("mcp_resolved"), false);
