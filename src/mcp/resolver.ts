@@ -336,14 +336,26 @@ export function resolveMcpIdentity(call: McpCallContext, options: McpResolverOpt
     return nonMcpIdentity("unresolved", normalizedFull, "none", "unsafe_namespace", ["unsafe_namespace"]);
   }
 
-  // A registered tool with no namespace is native, even if its name looks MCP-like.
+  const { servers, available } = readMcpServers(options);
+  // Native MCP tools are registered in `ctx.tool.list()` by their bare
+  // `<server>_<tool>` name; the registry projector drops a null namespace. A
+  // bare exact-name match alone is therefore NOT proof of a local tool when
+  // MCP server evidence is present. Check that evidence first so a genuine
+  // native MCP call cannot be misclassified as `native` and lost from the MCP
+  // section of `/ta-stats`. Local tools with no MCP server evidence are
+  // unaffected.
+  const namespaceHits = namespace !== null ? namespaceMatches(namespace, servers) : [];
+  const prefixHits = namespace === null ? prefixCandidates(toolName, servers) : [];
+  const hasMcpEvidence = available && (namespaceHits.length > 0 || prefixHits.length > 0);
+
+  // A registered tool with no namespace is native, even if its name looks MCP-like,
+  // but only when no MCP server evidence identifies it as a native MCP tool.
   // `toolName !== null` above guarantees a normalized form exists.
   const exactEntries = toolEntries.filter((entry) => entryMatches(entry, toolName, normalizedFull!));
-  if (exactEntries.length === 1 && exactEntries[0].namespace === null) {
+  if (exactEntries.length === 1 && exactEntries[0].namespace === null && !hasMcpEvidence) {
     return nonMcpIdentity("native", normalizedFull, "high", undefined, ["tool_list_native_match"]);
   }
 
-  const { servers, available } = readMcpServers(options);
   if (!available) {
     return unresolvedMcp(normalizedFull, "none", "mcp_list_unavailable", [], false, ["mcp_list_unavailable"]);
   }

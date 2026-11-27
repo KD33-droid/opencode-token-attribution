@@ -272,6 +272,53 @@ test("native shell stays non-MCP even when mcp servers exist", () => {
   assert.ok(identity.evidence.includes("tool_list_native_match"));
 });
 
+test("M8.1: bare no-namespace tool entry does not hide a native MCP call (namespace evidence)", () => {
+  const identity = resolveMcpIdentity(
+    call({ toolName: "semgrep_get_supported_languages", namespaceRaw: "semgrep" }),
+    {
+      mcpList: { data: [server("semgrep")] },
+      toolList: [toolEntry("semgrep_get_supported_languages")],
+    },
+  );
+  assert.equal(identity.sourceClass, "mcp_resolved");
+  assert.equal(identity.serverKey, "semgrep");
+  assert.equal(identity.normalizedTool, "get_supported_languages");
+  assert.equal(identity.evidence.includes("tool_list_native_match"), false);
+  assertNoSentinel(identity, "M8.1 namespace evidence");
+});
+
+test("M8.1: bare no-namespace tool entry does not hide a native MCP call (prefix evidence)", () => {
+  const identity = resolveMcpIdentity(
+    call({ toolName: "semgrep_get_supported_languages" }),
+    {
+      mcpList: { data: [server("semgrep")] },
+      toolList: [toolEntry("semgrep_get_supported_languages")],
+    },
+  );
+  assert.equal(identity.sourceClass, "mcp_inferred");
+  assert.equal(identity.serverKey, "semgrep");
+  assert.equal(identity.normalizedTool, "get_supported_languages");
+  assertNoSentinel(identity, "M8.1 prefix evidence");
+});
+
+test("M8.1: MCP collision stays conservatively unresolved, never native", () => {
+  const identity = resolveMcpIdentity(
+    call({ toolName: "shared_run", namespaceRaw: "shared" }),
+    {
+      mcpList: {
+        data: [
+          { name: "alpha", integrationID: "shared", status: "connected" },
+          { name: "beta", integrationID: "shared", status: "connected" },
+        ],
+      },
+      toolList: [toolEntry("shared_run")],
+    },
+  );
+  assert.equal(identity.sourceClass, "mcp_unresolved");
+  assert.equal(identity.collision, true);
+  assertNoSentinel(identity, "M8.1 collision");
+});
+
 test("custom namespaced tool stays non-MCP when namespace is not an MCP server", () => {
   const identity = resolveMcpIdentity(call({ toolName: "internal_run", namespaceRaw: "internal" }), {
     mcpList: { data: [server("github")] },
