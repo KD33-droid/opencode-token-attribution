@@ -375,13 +375,20 @@ function count(value: Figure): string {
     : String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-/** Sum the five native buckets only when every bucket is present and finite. */
-function promptTotal(step: Record<string, unknown>): Figure {
+/** Native input bucket for one prompt; never inferred from other buckets. */
+function promptInput(step: Record<string, unknown>): Figure {
   const usage = step.nativeUsage;
-  if (!isObject(usage) || !isObject(usage.cache)) return UNKNOWN;
-  const values = [usage.input, usage.output, usage.reasoning, usage.cache.read, usage.cache.write];
-  if (!values.every((value) => typeof value === "number" && Number.isFinite(value))) return UNKNOWN;
-  return values.reduce<number>((total, value) => total + (value as number), 0);
+  if (!isObject(usage)) return UNKNOWN;
+  return figure(usage.input);
+}
+
+/** Delta annotation between consecutive comparable native input values. */
+function deltaText(current: number, previous: number | undefined): string {
+  if (previous === undefined) return "";
+  const delta = current - previous;
+  return delta > 0 ? ` (+${count(delta)})`
+    : delta < 0 ? ` (${count(delta)})`
+      : " (0)";
 }
 
 interface UsageEntry {
@@ -428,8 +435,10 @@ function renderUsage(entries: UsageEntry[]): string {
 
 /**
  * Milestone 7 — compact, user-facing token usage for the `/ta-stats` dialog.
- * Shows only per-prompt native totals and estimated tool/MCP usage. Accounting
- * status, diagnostics, cost, scopes and limitations stay in the CLI report.
+ * Shows each prompt's native input bucket with the delta from the previous
+ * comparable prompt, plus estimated tool/MCP usage. The delta changes native
+ * input usage between invocations; it is not a count of user-typed tokens.
+ * Accounting status, diagnostics, cost, scopes and limitations stay in the CLI report.
  */
 export function formatStats(snapshot: unknown, currentSessionID: string): string {
   if (!isObject(snapshot)) throw new Error("Invalid snapshot: expected an object");
@@ -444,11 +453,17 @@ export function formatStats(snapshot: unknown, currentSessionID: string): string
   if (steps.length === 0) return [...heading, "No completed prompts for this session yet."].join("\n");
 
   const lines = [...heading];
+  let previousInput: number | undefined;
   steps.forEach((step, index) => {
-    const total = promptTotal(step);
-    lines.push(total === UNKNOWN
-      ? `Prompt ${index + 1} — token usage unavailable`
-      : `Prompt ${index + 1} — ${count(total)} tokens`);
+    const input = promptInput(step);
+    if (input === UNKNOWN) {
+      lines.push(`Prompt ${index + 1} — token usage unavailable`);
+    } else {
+      const value = input as number;
+      lines.push(`Prompt ${index + 1} — ${count(value)} tokens${deltaText(value, previousInput)}`);
+      // Only comparable native input values establish the next delta baseline.
+      previousInput = value;
+    }
     lines.push(`  Tools: ${renderUsage(estimatedUsage(step, false))}`);
     lines.push(`  MCP: ${renderUsage(estimatedUsage(step, true))}`);
   });

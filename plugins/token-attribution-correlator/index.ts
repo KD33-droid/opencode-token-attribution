@@ -31,6 +31,7 @@ import { resolveMcpIdentity, createRegistrySnapshot } from "../../src/mcp/index.
 import { projectSessionLink } from "../../src/report/session-link.ts";
 import { allocateStepOutput, measureWeight } from "../../src/allocation/index.ts";
 import { createEvictionRecordStore } from "../../src/tools/eviction-records.ts";
+import { reconcileCrossChannelCalls } from "../../src/tools/cross-channel.ts";
 import { isFinalizeFlushedMissingAfter } from "../../src/report/snapshot.ts";
 import {
   buildAttributionSnapshot,
@@ -172,7 +173,19 @@ export default Plugin.define({
     };
     const emitTool = (records: ToolCallRecord[]): void => {
       for (const record of records) {
-        write(attributionPath, { kind: "tool", ...record });
+        // Persist the content-free MCP identity at emit time so live readers
+        // do not need the server-side tool registry (unavailable to TUI plugins).
+        const reg = registry.snapshot();
+        const identity = resolveMcpIdentity(
+          {
+            toolName: record.toolName,
+            namespaceRaw: record.namespaceRaw,
+            codemode: record.codemode,
+            lifecycle: record.lifecycle,
+          },
+          { toolList: reg.toolList, mcpList: reg.mcpList },
+        );
+        write(attributionPath, { kind: "tool", ...record, identity });
         if (record.evicted || record.reason?.includes("EXPIRED:") || record.reason?.includes("EVICTED:")) {
           evictionStore.add({
             sessionID: record.sessionID,
@@ -352,7 +365,9 @@ export default Plugin.define({
       emitTool(flushed);
       // finalize() returns only newly flushed records; listCalls() is the
       // complete retained set needed for allocation at cleanup/flush.
-      const finalCalls = toolCorrelator.listCalls();
+      // Hook and durable channels can use different assistantMessageIDs across
+      // systems. Reconcile at this boundary without changing correlator identity.
+      const finalCalls = reconcileCrossChannelCalls(toolCorrelator.listCalls());
       const steps = ledger.listMeasuredSteps();
       const unavailableSteps = ledger.listUnavailableSteps();
       const unavailableStepTotal = ledger.unavailableStepTotal();
@@ -382,7 +397,7 @@ export default Plugin.define({
           })),
         };
       });
-      const results = inputs.map((input) => allocateStepOutput(input));
+      const results = inputs.map(allocateStepOutput);
 
       const stepRecords: StepAttributionRecord[] = steps.map((step, index) => {
         const result = results[index];
