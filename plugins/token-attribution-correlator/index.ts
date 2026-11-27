@@ -31,6 +31,11 @@ import { resolveMcpIdentity, createRegistrySnapshot } from "../../src/mcp/index.
 import { projectSessionLink } from "../../src/report/session-link.ts";
 import { allocateStepOutput, measureWeight } from "../../src/allocation/index.ts";
 import { createEvictionRecordStore } from "../../src/tools/eviction-records.ts";
+import {
+  buildToolFootprint,
+  estimateFootprintPart,
+  type FootprintEstimate,
+} from "../../src/estimation/footprint.ts";
 import { reconcileCrossChannelCalls } from "../../src/tools/cross-channel.ts";
 import { isFinalizeFlushedMissingAfter } from "../../src/report/snapshot.ts";
 import {
@@ -112,6 +117,14 @@ export default Plugin.define({
     const fallbackAvailability = createFallbackAvailability();
     const evictionStore = createEvictionRecordStore();
     let hookOrdinal = 0;
+    const footprintParts = new Map<string, {
+      arg?: FootprintEstimate;
+      result?: FootprintEstimate;
+    }>();
+    const footprintFor = (callID: string): ReturnType<typeof buildToolFootprint> | undefined => {
+      const parts = footprintParts.get(callID);
+      return parts === undefined ? undefined : buildToolFootprint(parts.arg, parts.result);
+    };
 
     // Phase 4B (F4A-P0-05): explicit completeness signals. Nothing here is
     // derived from a timestamp; terminal evidence comes only from allowlisted
@@ -237,11 +250,36 @@ export default Plugin.define({
       }
       // Content-free integer proxy; raw input is never retained or logged.
       payload.weight = measureWeight(event.tool, event.input);
-      emitTool(toolCorrelator.ingestHook(payload));
+      const arg = estimateFootprintPart(
+        event.tool,
+        event.input,
+        "argument_missing",
+        "argument_serialization_failed",
+      );
+      const records = toolCorrelator.ingestHook(payload);
+      for (const record of records) {
+        const parts = footprintParts.get(record.callID) ?? {};
+        parts.arg = arg;
+        footprintParts.set(record.callID, parts);
+      }
+      emitTool(records.map((record) => ({ ...record, footprint: footprintFor(record.callID) })));
     });
     const afterRegistration = await ctx.tool.hook("execute.after", (event) => {
       const payload = projectAfterHook(event, ++hookOrdinal);
-      if (payload) emitTool(toolCorrelator.ingestHook(payload));
+      if (!payload) return;
+      const after = event as { status?: string; result?: unknown; error?: unknown };
+      const result = after.status === "completed"
+        ? estimateFootprintPart(event.tool, after.result, "result_missing", "result_serialization_failed")
+        : after.status === "error"
+          ? estimateFootprintPart(event.tool, after.error, "result_missing", "result_serialization_failed")
+          : undefined;
+      const records = toolCorrelator.ingestHook(payload);
+      for (const record of records) {
+        const parts = footprintParts.get(record.callID) ?? {};
+        if (result !== undefined) parts.result = result;
+        footprintParts.set(record.callID, parts);
+      }
+      emitTool(records.map((record) => ({ ...record, footprint: footprintFor(record.callID) })));
     });
 
     const subscribe = (options: { signal?: AbortSignal }) =>
@@ -367,7 +405,12 @@ export default Plugin.define({
       // complete retained set needed for allocation at cleanup/flush.
       // Hook and durable channels can use different assistantMessageIDs across
       // systems. Reconcile at this boundary without changing correlator identity.
-      const finalCalls = reconcileCrossChannelCalls(toolCorrelator.listCalls());
+      const finalCalls = reconcileCrossChannelCalls(toolCorrelator.listCalls()).map((call) => ({
+        ...call,
+        ...(call.footprint === undefined && footprintFor(call.callID) !== undefined
+          ? { footprint: footprintFor(call.callID) }
+          : {}),
+      }));
       const steps = ledger.listMeasuredSteps();
       const unavailableSteps = ledger.listUnavailableSteps();
       const unavailableStepTotal = ledger.unavailableStepTotal();
@@ -441,6 +484,7 @@ export default Plugin.define({
               corrections: call.corrections,
               reason: call.reason,
               evidence: [...call.evidence],
+              ...(call.footprint !== undefined ? { footprint: call.footprint } : {}),
               ...(call.evicted ? { evicted: true } : {}),
             };
           }),

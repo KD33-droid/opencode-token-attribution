@@ -10,6 +10,7 @@
  * are resolved by the lowest `startedOrdinal` and disclosed as a conflict.
  */
 import type { NormalizedEvent } from "../collect/types.ts";
+import type { ToolFootprint } from "../estimation/footprint.ts";
 
 export type ToolLifecycle =
   | "BEFORE_ONLY"
@@ -98,6 +99,8 @@ export interface ToolCallRecord {
   weight?: ToolWeight;
   namespaceRaw?: string;
   registeredID?: string;
+  /** Additive token-footprint estimate; never an input to output allocation. */
+  footprint?: ToolFootprint;
   /**
    * True only for an explicit bounded-capacity eviction. Terminal lifecycle
    * and semantic outcome are preserved; this is not an age expiry.
