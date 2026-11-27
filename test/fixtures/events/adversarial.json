@@ -1,0 +1,133 @@
+{
+  "events": [
+    {
+      "id": "evt_adv_1", "created": 1, "type": "session.created",
+      "durable": { "aggregateID": "ses_adv", "seq": 1, "version": 1 },
+      "data": { "sessionID": "ses_adv", "parentID": "ses_parent", "agent": "build",
+        "model": { "providerID": "opencode", "id": "hy4-flash-free", "metadata": "SENTINEL_MODEL_METADATA" },
+        "title": "SENTINEL_TITLE", "slug": "SENTINEL_SLUG", "location": { "directory": "/SENTINEL_PATH" },
+        "apiKey": "SENTINEL_CREDENTIAL", "password": "SENTINEL_PASSWORD" }
+    },
+    {
+      "id": "evt_adv_2", "created": 2, "type": "session.forked",
+      "durable": { "aggregateID": "ses_adv", "seq": 2, "version": 1 },
+      "data": { "sessionID": "ses_adv", "parentID": "ses_parent",
+        "boundary": { "type": "before", "messageID": "msg_boundary", "text": "SENTINEL_BOUNDARY_TEXT" },
+        "metadata": { "secret": "SENTINEL_METADATA" } }
+    },
+    {
+      "id": "evt_adv_3", "created": 3, "type": "session.step.started",
+      "durable": { "aggregateID": "ses_adv", "seq": 3, "version": 1 },
+      "data": { "sessionID": "ses_adv", "assistantMessageID": "msg_adv", "agent": "build",
+        "model": { "providerID": "opencode", "id": "hy4-flash-free", "system": "SENTINEL_SYSTEM" },
+        "started": 3, "snapshot": "SENTINEL_SNAPSHOT" }
+    },
+    {
+      "id": "evt_adv_4", "created": 4, "type": "session.step.ended",
+      "durable": { "aggregateID": "ses_adv", "seq": 4, "version": 1 },
+      "data": { "sessionID": "ses_adv", "assistantMessageID": "msg_adv", "finish": "stop",
+        "tokens": { "input": 1, "output": 2, "reasoning": 0, "cache": { "read": 0, "write": 0, "native": "SENTINEL_TOKEN_NATIVE" }, "text": "SENTINEL_TOKEN_TEXT" },
+        "cost": 0, "native": { "blocking": "SENTINEL_NATIVE" }, "files": ["/SENTINEL_FILE_PATH"] }
+    },
+    {
+      "id": "evt_adv_5", "created": 5, "type": "session.step.failed",
+      "durable": { "aggregateID": "ses_adv", "seq": 5, "version": 1 },
+      "data": { "sessionID": "ses_adv", "assistantMessageID": "msg_adv", "finish": "error",
+        "error": { "type": "provider_error", "message": "SENTINEL_ERROR_MESSAGE", "response": { "body": "SENTINEL_ERROR_BODY" } },
+        "tokens": { "input": 1, "output": 0, "reasoning": 0, "cache": { "read": 0, "write": 0 } }, "cost": 0 }
+    },
+    {
+      "id": "evt_adv_6", "created": 6, "type": "session.tool.input.started",
+      "durable": { "aggregateID": "ses_adv", "seq": 6, "version": 1 },
+      "data": { "sessionID": "ses_adv", "assistantMessageID": "msg_adv", "id": "call_adv", "name": "shell",
+        "text": "SENTINEL_TOOL_INPUT_TEXT", "input": { "command": "SENTINEL_TOOL_ARGS" } }
+    },
+    {
+      "id": "evt_adv_7", "created": 7, "type": "session.tool.called",
+      "durable": { "aggregateID": "ses_adv", "seq": 7, "version": 1 },
+      "data": { "sessionID": "ses_adv", "assistantMessageID": "msg_adv", "id": "call_adv", "executed": false,
+        "input": { "command": "SENTINEL_TOOL_ARGS" }, "native": { "raw": "SENTINEL_NATIVE" } }
+    },
+    {
+      "id": "evt_adv_8", "created": 8, "type": "session.tool.success",
+      "durable": { "aggregateID": "ses_adv", "seq": 8, "version": 1 },
+      "data": { "sessionID": "ses_adv", "assistantMessageID": "msg_adv", "id": "call_adv", "executed": false,
+        "content": [{ "type": "text", "text": "SENTINEL_TOOL_OUTPUT" }, { "type": "file", "uri": "SENTINEL_URI" }], "metadata": { "secret": "SENTINEL_METADATA" } }
+    },
+    {
+      "id": "evt_adv_9", "created": 9, "type": "session.tool.failed",
+      "durable": { "aggregateID": "ses_adv", "seq": 9, "version": 1 },
+      "data": { "sessionID": "ses_adv", "assistantMessageID": "msg_adv", "id": "call_adv", "executed": false,
+        "error": { "message": "SENTINEL_ERROR_MESSAGE" }, "content": [{ "type": "text", "text": "SENTINEL_TOOL_OUTPUT" }] }
+    },
+    {
+      "id": "evt_adv_10", "created": 10, "type": "session.inbox.enqueued",
+      "durable": { "aggregateID": "ses_adv", "seq": 10, "version": 1 },
+      "data": { "sessionID": "ses_adv", "inboxID": "msg_user_adv",
+        "item": { "type": "user", "delivery": "steer", "text": "SENTINEL_RAW_PROMPT" } }
+    },
+    {
+      "id": "evt_adv_11", "created": 11, "type": "session.inbox.delivered",
+      "durable": { "aggregateID": "ses_adv", "seq": 11, "version": 1 },
+      "data": { "sessionID": "ses_adv", "inboxID": "msg_user_adv", "text": "SENTINEL_RAW_PROMPT" }
+    },
+    {
+      "id": "evt_adv_12", "created": 12, "type": "session.inbox.cancelled",
+      "durable": { "aggregateID": "ses_adv", "seq": 12, "version": 1 },
+      "data": { "sessionID": "ses_adv", "inboxID": "msg_user_adv", "text": "SENTINEL_RAW_PROMPT" }
+    },
+    {
+      "id": "evt_adv_13", "created": 13, "type": "session.execution.started",
+      "durable": { "aggregateID": "ses_adv", "seq": 13, "version": 1 },
+      "data": { "sessionID": "ses_adv", "text": "SENTINEL_EXECUTION_TEXT" }
+    },
+    {
+      "id": "evt_adv_14", "created": 14, "type": "session.execution.succeeded",
+      "durable": { "aggregateID": "ses_adv", "seq": 14, "version": 1 },
+      "data": { "sessionID": "ses_adv", "text": "SENTINEL_EXECUTION_TEXT" }
+    },
+    {
+      "id": "evt_adv_15", "created": 15, "type": "session.execution.failed",
+      "durable": { "aggregateID": "ses_adv", "seq": 15, "version": 1 },
+      "data": { "sessionID": "ses_adv", "error": { "type": "execution_error", "message": "SENTINEL_ERROR_MESSAGE" } }
+    },
+    {
+      "id": "evt_adv_16", "created": 16, "type": "session.execution.interrupted",
+      "durable": { "aggregateID": "ses_adv", "seq": 16, "version": 1 },
+      "data": { "sessionID": "ses_adv", "reason": "user", "text": "SENTINEL_INTERRUPT_TEXT" }
+    },
+    {
+      "id": "evt_adv_17", "created": 17, "type": "session.retry.scheduled",
+      "durable": { "aggregateID": "ses_adv", "seq": 17, "version": 1 },
+      "data": { "sessionID": "ses_adv", "assistantMessageID": "msg_adv", "attempt": 2, "at": 18,
+        "error": { "type": "provider_error", "message": "SENTINEL_ERROR_MESSAGE" } }
+    },
+    {
+      "id": "evt_adv_18", "created": 18, "type": "session.compaction.started",
+      "durable": { "aggregateID": "ses_adv", "seq": 18, "version": 1 },
+      "data": { "sessionID": "ses_adv", "reason": "manual", "text": "SENTINEL_COMPACTION_TEXT" }
+    },
+    {
+      "id": "evt_adv_19", "created": 19, "type": "session.compaction.ended",
+      "durable": { "aggregateID": "ses_adv", "seq": 19, "version": 1 },
+      "data": { "sessionID": "ses_adv", "reason": "manual", "text": "SENTINEL_COMPACTION_SUMMARY",
+        "model": { "providerID": "opencode", "id": "hy4-flash-free" },
+        "tokens": { "input": 1, "output": 1, "reasoning": 0, "cache": { "read": 0, "write": 0 } }, "cost": 0 }
+    },
+    {
+      "id": "evt_adv_20", "created": 20, "type": "session.compaction.failed",
+      "durable": { "aggregateID": "ses_adv", "seq": 20, "version": 1 },
+      "data": { "sessionID": "ses_adv", "reason": "auto",
+        "error": { "type": "compaction_error", "message": "SENTINEL_ERROR_MESSAGE" } }
+    },
+    {
+      "id": "evt_adv_21", "created": 21, "type": "session.usage.updated",
+      "data": { "sessionID": "ses_adv", "text": "SENTINEL_USAGE_TEXT",
+        "tokens": { "input": 1, "output": 1, "reasoning": 0, "cache": { "read": 0, "write": 0 } }, "cost": 0 }
+    },
+    {
+      "id": "evt_adv_22", "created": 22, "type": "session.idle",
+      "data": { "sessionID": "ses_adv", "text": "SENTINEL_IDLE_TEXT" }
+    }
+  ]
+}

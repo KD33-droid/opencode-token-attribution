@@ -1,0 +1,41 @@
+{
+  "events": [
+    {
+      "id": "evt_retry_1",
+      "created": 5000,
+      "type": "session.retry.scheduled",
+      "durable": { "aggregateID": "ses_c", "seq": 1, "version": 1 },
+      "data": {
+        "sessionID": "ses_c",
+        "assistantMessageID": "msg_retry_1",
+        "attempt": 2,
+        "at": 5100,
+        "error": { "type": "provider_error", "message": "SENTINEL_ERROR_MESSAGE" }
+      }
+    },
+    {
+      "id": "evt_compaction_1",
+      "created": 5200,
+      "type": "session.compaction.ended",
+      "durable": { "aggregateID": "ses_c", "seq": 2, "version": 1 },
+      "data": {
+        "sessionID": "ses_c",
+        "reason": "auto",
+        "text": "SENTINEL_COMPACTION_SUMMARY",
+        "model": { "providerID": "opencode", "id": "hy4-flash-free" },
+        "tokens": { "input": 500, "output": 10, "reasoning": 0, "cache": { "read": 0, "write": 0 } },
+        "cost": 0.0005
+      }
+    },
+    {
+      "id": "evt_usage_1",
+      "created": 5300,
+      "type": "session.usage.updated",
+      "data": {
+        "sessionID": "ses_c",
+        "tokens": { "input": 600, "output": 30, "reasoning": 0, "cache": { "read": 0, "write": 0 } },
+        "cost": 0.0015
+      }
+    }
+  ]
+}

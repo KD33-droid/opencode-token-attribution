@@ -1,0 +1,14 @@
+node_modules/
+.smoke/
+*.log
+
+# Local runtime/session artifacts and generated files
+*.jsonl
+*.tmp
+*.temp
+*.tsbuildinfo
+.DS_Store
+coverage/
+dist/
+# Machine-specific local development config
+opencode.dev.jsonc

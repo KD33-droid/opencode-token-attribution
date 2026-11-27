@@ -1,0 +1,17 @@
+{
+  "name": "opencode-token-attribution",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenCode V2 token attribution plugin: JSONL snapshots, bounded integrity diagnostics, and a read-only CLI report reader.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "report": "node scripts/report.ts"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.4.1",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

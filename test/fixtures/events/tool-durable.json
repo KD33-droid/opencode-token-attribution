@@ -1,0 +1,44 @@
+{
+  "events": [
+    {
+      "id": "evt_tool_1",
+      "created": 3000,
+      "type": "session.tool.input.started",
+      "durable": { "aggregateID": "ses_a", "seq": 3, "version": 1 },
+      "data": {
+        "sessionID": "ses_a",
+        "assistantMessageID": "msg_1",
+        "id": "call_smoke_1",
+        "name": "shell",
+        "text": "SENTINEL_RAW_TOOL_INPUT"
+      }
+    },
+    {
+      "id": "evt_tool_2",
+      "created": 3100,
+      "type": "session.tool.called",
+      "durable": { "aggregateID": "ses_a", "seq": 4, "version": 1 },
+      "data": {
+        "sessionID": "ses_a",
+        "assistantMessageID": "msg_1",
+        "id": "call_smoke_1",
+        "input": { "command": "SENTINEL_RAW_ARGUMENTS" },
+        "executed": false
+      }
+    },
+    {
+      "id": "evt_tool_3",
+      "created": 3200,
+      "type": "session.tool.success",
+      "durable": { "aggregateID": "ses_a", "seq": 5, "version": 1 },
+      "data": {
+        "sessionID": "ses_a",
+        "assistantMessageID": "msg_1",
+        "id": "call_smoke_1",
+        "content": [{ "type": "text", "text": "SENTINEL_RAW_OUTPUT" }],
+        "metadata": { "secret": "SENTINEL_METADATA" },
+        "executed": false
+      }
+    }
+  ]
+}

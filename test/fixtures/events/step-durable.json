@@ -1,0 +1,30 @@
+{
+  "events": [
+    {
+      "id": "evt_step_1",
+      "created": 1000,
+      "type": "session.step.started",
+      "durable": { "aggregateID": "ses_a", "seq": 1, "version": 1 },
+      "data": {
+        "sessionID": "ses_a",
+        "assistantMessageID": "msg_1",
+        "agent": "build",
+        "model": { "providerID": "opencode", "id": "hy4-flash-free", "variant": "default" },
+        "started": 1000
+      }
+    },
+    {
+      "id": "evt_step_2",
+      "created": 2000,
+      "type": "session.step.ended",
+      "durable": { "aggregateID": "ses_a", "seq": 2, "version": 1 },
+      "data": {
+        "sessionID": "ses_a",
+        "assistantMessageID": "msg_1",
+        "finish": "stop",
+        "tokens": { "input": 100, "output": 20, "reasoning": 0, "cache": { "read": 5, "write": 2 } },
+        "cost": 0.001
+      }
+    }
+  ]
+}

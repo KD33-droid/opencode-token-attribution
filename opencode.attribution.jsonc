@@ -1,0 +1,19 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Verified Phase 5 template for the canonical correlator plugin.
+  // Keep this file at the project root: OpenCode 2.4.1 resolves ./ plugin
+  // paths relative to the config document's own directory, not the cwd.
+  // No credentials or MCP servers are configured here.
+  "plugins": [
+    {
+      "package": "./plugins/token-attribution-correlator"
+    }
+  ],
+  "model": "opencode/hy4-flash-free",
+  "mcp": { "servers": {} },
+  "permissions": [
+    { "action": "shell", "resource": "printf *", "effect": "allow" },
+    { "action": "shell", "resource": "echo *", "effect": "allow" }
+  ],
+  "update": "disable"
+}

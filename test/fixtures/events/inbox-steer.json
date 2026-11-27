@@ -1,0 +1,33 @@
+{
+  "events": [
+    {
+      "id": "evt_inbox_1",
+      "created": 4000,
+      "type": "session.inbox.enqueued",
+      "durable": { "aggregateID": "ses_b", "seq": 1, "version": 1 },
+      "data": {
+        "sessionID": "ses_b",
+        "inboxID": "msg_user_1",
+        "item": {
+          "type": "user",
+          "delivery": "steer",
+          "text": "SENTINEL_RAW_PROMPT"
+        }
+      }
+    },
+    {
+      "id": "evt_inbox_2",
+      "created": 4100,
+      "type": "session.inbox.delivered",
+      "durable": { "aggregateID": "ses_b", "seq": 2, "version": 1 },
+      "data": { "sessionID": "ses_b", "inboxID": "msg_user_1" }
+    },
+    {
+      "id": "evt_inbox_3",
+      "created": 4200,
+      "type": "session.execution.started",
+      "durable": { "aggregateID": "ses_b", "seq": 3, "version": 1 },
+      "data": { "sessionID": "ses_b", "text": "SENTINEL_EXECUTION_TEXT" }
+    }
+  ]
+}
