@@ -9,6 +9,7 @@
  * wall-clock or `at` value is ever used as completeness evidence.
  */
 import type { McpIdentity, McpRollup } from "../mcp/index.ts";
+import type { ToolFootprint } from "../estimation/footprint.ts";
 import type { AllocationResult, AllocationRow } from "../allocation/index.ts";
 import type { SemanticOutcome, ToolLifecycle, ToolCorrelatorSnapshot } from "../tools/index.ts";
 import type { CollectorStats } from "../collect/index.ts";
@@ -45,6 +46,8 @@ export interface ToolAttributionRecord {
   evidence?: string[];
   /** True only for an explicit bounded-capacity eviction (Phase 4B). */
   evicted?: boolean;
+  /** Supplementary estimated argument/result footprint; never billed usage. */
+  footprint?: ToolFootprint;
 }
 
 export interface StepAttributionRecord {

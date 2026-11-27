@@ -412,7 +412,16 @@ function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry
     const allocation = isObject(rawCall.allocation) ? rawCall.allocation : undefined;
     const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
     if ((allocation?.classification ?? row?.allocationClass) !== "estimated") continue;
-    const tokens = row === undefined ? undefined : row.allocated;
+    // Prefer the supplementary token-footprint estimate when present; older
+    // records keep the established estimated-allocation-share display.
+    const footprint = isObject(rawCall.footprint) ? rawCall.footprint : undefined;
+    const footprintTokens = footprint?.classification === "estimated"
+      && typeof footprint.combinedTokens === "number"
+      && Number.isFinite(footprint.combinedTokens)
+      ? footprint.combinedTokens
+      : undefined;
+    const allocationTokens = row === undefined ? undefined : row.allocated;
+    const tokens = footprintTokens ?? allocationTokens;
     if (typeof tokens !== "number" || !Number.isFinite(tokens)) continue;
     const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
     const isMcp = scalar(identity?.sourceClass).startsWith("mcp_");

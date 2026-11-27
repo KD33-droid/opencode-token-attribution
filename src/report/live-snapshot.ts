@@ -12,6 +12,7 @@ import { allocateStepOutput } from "../allocation/index.ts";
 import { resolveMcpIdentity } from "../mcp/index.ts";
 import { reconcileCrossChannelCalls } from "../tools/cross-channel.ts";
 import type { Tokens } from "../ledger/index.ts";
+import type { ToolFootprint } from "../estimation/footprint.ts";
 import type { ToolCallRecord } from "../tools/index.ts";
 import type {
   SnapshotInput,
@@ -47,6 +48,13 @@ function tokensOf(value: unknown): Tokens | undefined {
 function storedIdentity(value: unknown): ToolAttributionRecord["identity"] | undefined {
   if (!isObject(value) || typeof value.sourceClass !== "string") return undefined;
   return value as unknown as ToolAttributionRecord["identity"];
+}
+
+function storedFootprint(value: unknown): ToolFootprint | undefined {
+  if (!isObject(value)) return undefined;
+  if (value.classification !== "estimated" && value.classification !== "unavailable") return undefined;
+  if (typeof value.method !== "string" || value.method.length === 0) return undefined;
+  return value as unknown as ToolFootprint;
 }
 
 function isAmbiguous(call: ResolvedTool): boolean {
@@ -123,17 +131,33 @@ function toolLike(raw: Rec): LiveTool | undefined {
     ...(durable !== undefined ? { durable } : {}),
     ...(raw.evicted === true ? { evicted: true } : {}),
     ...(identity !== undefined ? { identity } : {}),
+    ...((() => {
+      const footprint = storedFootprint(raw.footprint);
+      return footprint !== undefined ? { footprint } : {};
+    })()),
   };
 }
 
 function liveTools(records: readonly unknown[], sessionID: string): LiveTool[] {
   const calls: LiveTool[] = [];
+  const footprints = new Map<string, ToolFootprint>();
   for (const raw of records) {
     if (!isObject(raw) || raw.kind !== "tool" || raw.sessionID !== sessionID) continue;
+    const callID = typeof raw.callID === "string" ? raw.callID : "";
+    const footprint = storedFootprint(raw.footprint);
+    if (callID.length > 0 && footprint !== undefined) footprints.set(callID, footprint);
     const call = toolLike(raw);
     if (call !== undefined) calls.push(call);
   }
-  return reconcileCrossChannelCalls(calls) as LiveTool[];
+  // Multiple records per callID are normal (before/after/durable). The first
+  // occurrence may lack the footprint, so carry the emitted estimate onto the
+  // reconciled canonical record instead of dropping it.
+  return (reconcileCrossChannelCalls(calls) as LiveTool[]).map((call) => ({
+    ...call,
+    ...(call.footprint === undefined && footprints.has(call.callID)
+      ? { footprint: footprints.get(call.callID) }
+      : {}),
+  }));
 }
 
 export interface LiveRegistry {
@@ -211,6 +235,7 @@ export function buildLiveSnapshot(
           },
           corrections: call.corrections,
           evidence: [...call.evidence],
+          ...(call.footprint !== undefined ? { footprint: call.footprint } : {}),
         };
       });
     return {
