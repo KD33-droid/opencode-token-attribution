@@ -14,7 +14,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addRegistration, parseConfig, registrationEntries } from "./lib/config-editor.mjs";
 import {
-  atomicWrite, configDirFromPaths, defaultInstallDir, execCli, fallbackConfigDir, runCli,
+  atomicWrite, cliAvailable, configDirFromPaths, defaultInstallDir,
+  execCli, fallbackConfigDir, NODE_FLOOR, nodeFloorOk, runCli,
 } from "./lib/platform.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -58,15 +59,11 @@ function resolveConfigPath(override) {
 }
 
 function requirePrereqs() {
-  const [major, minor] = process.versions.node.split(".").map(Number);
-  // Node runs .ts entrypoints without a flag only from 22.18.
-  if (!Number.isFinite(major) || major < 22 || (major === 22 && !(minor >= 18))) {
-    throw new Error("Node.js >= 22.18 is required for TypeScript entrypoints");
+  if (!nodeFloorOk()) {
+    throw new Error(`Node.js ${NODE_FLOOR} is required for the pinned dependencies`);
   }
-  try {
-    runCli("npm", ["--version"], { stdio: "ignore", timeout: 15000 });
-  } catch {
-    throw new Error("npm is required to install dependencies");
+  if (!cliAvailable("npm")) {
+    throw new Error("npm is required to install dependencies (not found or not executable)");
   }
   try {
     const version = execCli("opencode", ["--version"], { timeout: 15000 }).trim();
@@ -88,7 +85,13 @@ function copyRepository(dest) {
       return true;
     },
   });
-  writeFileSync(join(dest, MARKER), `${JSON.stringify({ installer: "m9", version: 1, schema: 2 }, null, 2)}\n`);
+  writeFileSync(join(dest, MARKER), `${JSON.stringify({
+    installer: "m9",
+    version: 1,
+    schema: 2,
+    installDir: resolve(dest),
+    pluginPath: resolve(dest, PLUGIN_REL),
+  }, null, 2)}\n`, { mode: 0o600 });
 }
 
 function main() {
@@ -122,7 +125,7 @@ function main() {
     }
 
     mkdirSync(dirname(configPath), { recursive: true });
-    if (!existsSync(configPath)) writeFileSync(configPath, '{\n  "$schema": "https://opencode.ai/config.json",\n  "plugins": []\n}\n', "utf8");
+    if (!existsSync(configPath)) writeFileSync(configPath, '{\n  "$schema": "https://opencode.ai/config.json",\n  "plugins": []\n}\n', { encoding: "utf8", mode: 0o600 });
     originalConfig = readFileSync(configPath, "utf8");
     parseConfig(originalConfig);
 
@@ -160,7 +163,7 @@ function main() {
       `registration: ${edited.changed ? "added" : "already present (unchanged)"}`,
       backupPath !== null ? `backup: ${backupPath}` : "backup: none (config unchanged)",
       `restart_required: ${restarts}`,
-      "privacy: no prompts, arguments, results or credentials were read",
+      "privacy: the configuration file is read and backed up; credentials are not parsed, exposed or transmitted",
       "",
     ].join("\n"));
     return 0;

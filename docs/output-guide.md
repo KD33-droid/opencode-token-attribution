@@ -184,8 +184,9 @@ Prompt 1 — 12,450 tokens
 - The full accounting report, including classification labels, finality
   reasons and diagnostics, remains in `npm run report`.
 
-Because snapshots are written only at cleanup, `/ta-stats` during an
-in-progress run cannot show live current-session usage.
+Finalized snapshots are written only at cleanup, but `/ta-stats` can build a
+live schema-v2 view from the current session's ledger/attribution records
+before cleanup; a finalized snapshot is used only when no live steps exist.
 
 ## Limitations
 
@@ -209,8 +210,9 @@ in-progress run cannot show live current-session usage.
 - Mixed v1/v2 logs must be read defensively; v1 `unresolved/high` artifacts are
   historical, not current.
 - Phase 4C-3 is conditionally accepted: independent review was waived by
-  configuration, not performed. No commits; the package is private and not
-  published. Known deferred engine findings remain documented limitations.
+  configuration, not performed. Local commits exist but nothing has been
+  pushed; the package is private and not published. Known deferred engine
+  findings remain documented limitations.
 
 ## Privacy
 

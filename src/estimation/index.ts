@@ -3,6 +3,8 @@ export {
   FOOTPRINT_METHOD,
   buildToolFootprint,
   estimateFootprintPart,
+  footprintKey,
+  isValidFootprint,
 } from "./footprint.ts";
 export type {
   FootprintEstimate,

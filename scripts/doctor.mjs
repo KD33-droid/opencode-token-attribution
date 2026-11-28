@@ -9,7 +9,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseConfig, registrationEntries } from "./lib/config-editor.mjs";
 import {
-  configDirFromPaths, defaultInstallDir, execCli, fallbackConfigDir, runCli,
+  cliAvailable, configDirFromPaths, defaultInstallDir, execCli, fallbackConfigDir,
+  NODE_FLOOR, nodeFloorOk, validInstallMarker,
 } from "./lib/platform.mjs";
 
 function args(argv) {
@@ -73,19 +74,11 @@ export function runDoctor(opts) {
   const pass = (name, detail) => add(name, "PASS", detail);
   const warn = (name, detail) => add(name, "WARN", detail);
 
-  const [major, minor] = process.versions.node.split(".").map(Number);
-  // Mirror the installer and package engines: .ts entrypoints need 22.18+.
-  const nodeOk = Number.isFinite(major)
-    && (major > 22 || (major === 22 && Number.isFinite(minor) && minor >= 18));
-  if (nodeOk) pass("node", `${process.versions.node}`);
-  else fail("node", `${process.versions.node} (need >=22.18)`);
+  if (nodeFloorOk()) pass("node", `${process.versions.node}`);
+  else fail("node", `${process.versions.node} (need ${NODE_FLOOR})`);
 
-  try {
-    runCli("npm", ["--version"], { stdio: "ignore", timeout: 15000 });
-    pass("npm", "available");
-  } catch {
-    fail("npm", "not available");
-  }
+  if (cliAvailable("npm")) pass("npm", "available");
+  else fail("npm", "not available or not executable");
 
   let version = "unavailable";
   try {
@@ -122,8 +115,9 @@ export function runDoctor(opts) {
     }
   }
 
-  if (existsSync(join(target, ".m9-installed"))) pass("install_dir", "marker present");
-  else fail("install_dir", "marker missing");
+  const markerCheck = validInstallMarker(target);
+  if (markerCheck.ok) pass("install_dir", "verified marker and installation identity");
+  else fail("install_dir", `invalid marker (${markerCheck.reason})`);
   const serverEntry = join(pluginPath, "index.ts");
   const tuiEntry = join(pluginPath, "tui/index.ts");
   if (existsSync(serverEntry)) pass("server_entrypoint", "present");

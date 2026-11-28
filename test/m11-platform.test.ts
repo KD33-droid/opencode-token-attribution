@@ -32,7 +32,7 @@ test("M11-01: debug paths parsing keeps spaces in config paths", () => {
 });
 
 test("M11-02: fallback config dir is platform appropriate", () => {
-  const dir = fallbackConfigDir(false);
+  const dir = fallbackConfigDir();
   assert.equal(dir.endsWith("opencode"), true);
   assert.equal(isWindows() ? dir.includes("Roaming") || !!process.env.XDG_CONFIG_HOME : dir.includes(".config") || !!process.env.XDG_CONFIG_HOME, true);
   assert.equal(defaultInstallDir().endsWith("opencode-token-attribution"), true);

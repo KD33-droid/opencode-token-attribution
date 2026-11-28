@@ -11,7 +11,7 @@ import { cpSync, mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync } fro
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runCli } from "./lib/platform.mjs";
+import { NODE_FLOOR, nodeFloorOk, runCli } from "./lib/platform.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP = new Set([".git", "node_modules", ".smoke", "logs", "tmp"]);
@@ -21,6 +21,10 @@ function run(cmd, args, cwd) {
 }
 
 function main() {
+  if (!nodeFloorOk()) {
+    process.stderr.write(`M9 fresh verification: FAILED — Node ${NODE_FLOOR} is required\n`);
+    return [{ name: "node_floor", status: "FAIL", detail: NODE_FLOOR }];
+  }
   const root = mkdtempSync(join(tmpdir(), "opencode-m9-fresh-"));
   const results = [];
   try {

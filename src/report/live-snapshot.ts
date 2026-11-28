@@ -12,7 +12,7 @@ import { allocateStepOutput } from "../allocation/index.ts";
 import { resolveMcpIdentity } from "../mcp/index.ts";
 import { reconcileCrossChannelCalls } from "../tools/cross-channel.ts";
 import type { Tokens } from "../ledger/index.ts";
-import type { ToolFootprint } from "../estimation/footprint.ts";
+import { isValidFootprint, type ToolFootprint } from "../estimation/footprint.ts";
 import type { ToolCallRecord } from "../tools/index.ts";
 import type {
   SnapshotInput,
@@ -51,10 +51,7 @@ function storedIdentity(value: unknown): ToolAttributionRecord["identity"] | und
 }
 
 function storedFootprint(value: unknown): ToolFootprint | undefined {
-  if (!isObject(value)) return undefined;
-  if (value.classification !== "estimated" && value.classification !== "unavailable") return undefined;
-  if (typeof value.method !== "string" || value.method.length === 0) return undefined;
-  return value as unknown as ToolFootprint;
+  return isValidFootprint(value) ? value : undefined;
 }
 
 function isAmbiguous(call: ResolvedTool): boolean {

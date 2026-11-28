@@ -34,6 +34,7 @@ import { createEvictionRecordStore } from "../../src/tools/eviction-records.ts";
 import {
   buildToolFootprint,
   estimateFootprintPart,
+  footprintKey,
   type FootprintEstimate,
 } from "../../src/estimation/footprint.ts";
 import { reconcileCrossChannelCalls } from "../../src/tools/cross-channel.ts";
@@ -121,8 +122,8 @@ export default Plugin.define({
       arg?: FootprintEstimate;
       result?: FootprintEstimate;
     }>();
-    const footprintFor = (callID: string): ReturnType<typeof buildToolFootprint> | undefined => {
-      const parts = footprintParts.get(callID);
+    const footprintFor = (sessionID: string, callID: string): ReturnType<typeof buildToolFootprint> | undefined => {
+      const parts = footprintParts.get(footprintKey(sessionID, callID));
       return parts === undefined ? undefined : buildToolFootprint(parts.arg, parts.result);
     };
 
@@ -258,11 +259,15 @@ export default Plugin.define({
       );
       const records = toolCorrelator.ingestHook(payload);
       for (const record of records) {
-        const parts = footprintParts.get(record.callID) ?? {};
+        const key = footprintKey(record.sessionID, record.callID);
+        const parts = footprintParts.get(key) ?? {};
         parts.arg = arg;
-        footprintParts.set(record.callID, parts);
+        footprintParts.set(key, parts);
       }
-      emitTool(records.map((record) => ({ ...record, footprint: footprintFor(record.callID) })));
+      emitTool(records.map((record) => ({
+        ...record,
+        footprint: footprintFor(record.sessionID, record.callID),
+      })));
     });
     const afterRegistration = await ctx.tool.hook("execute.after", (event) => {
       const payload = projectAfterHook(event, ++hookOrdinal);
@@ -296,11 +301,15 @@ export default Plugin.define({
         );
       const records = toolCorrelator.ingestHook(payload);
       for (const record of records) {
-        const parts = footprintParts.get(record.callID) ?? {};
+        const key = footprintKey(record.sessionID, record.callID);
+        const parts = footprintParts.get(key) ?? {};
         if (result !== undefined) parts.result = result;
-        footprintParts.set(record.callID, parts);
+        footprintParts.set(key, parts);
       }
-      emitTool(records.map((record) => ({ ...record, footprint: footprintFor(record.callID) })));
+      emitTool(records.map((record) => ({
+        ...record,
+        footprint: footprintFor(record.sessionID, record.callID),
+      })));
     });
 
     const subscribe = (options: { signal?: AbortSignal }) =>
@@ -426,12 +435,13 @@ export default Plugin.define({
       // complete retained set needed for allocation at cleanup/flush.
       // Hook and durable channels can use different assistantMessageIDs across
       // systems. Reconcile at this boundary without changing correlator identity.
-      const finalCalls = reconcileCrossChannelCalls(toolCorrelator.listCalls()).map((call) => ({
-        ...call,
-        ...(call.footprint === undefined && footprintFor(call.callID) !== undefined
-          ? { footprint: footprintFor(call.callID) }
-          : {}),
-      }));
+      const finalCalls = reconcileCrossChannelCalls(toolCorrelator.listCalls()).map((call) => {
+        const attached = footprintFor(call.sessionID, call.callID);
+        return {
+          ...call,
+          ...(call.footprint === undefined && attached !== undefined ? { footprint: attached } : {}),
+        };
+      });
       const steps = ledger.listMeasuredSteps();
       const unavailableSteps = ledger.listUnavailableSteps();
       const unavailableStepTotal = ledger.unavailableStepTotal();

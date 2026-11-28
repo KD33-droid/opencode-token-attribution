@@ -10,6 +10,15 @@ import { measureWeight } from "../allocation/index.ts";
 export const FOOTPRINT_METHOD = "fallback_bytes_over_4_v1";
 export const BYTES_PER_TOKEN = 4;
 
+/**
+ * Correlation key for transient footprint parts. A bare callID is not unique
+ * across sessions in this runtime; (sessionID, callID) matches the
+ * cross-channel reconciliation group and avoids cross-session estimate bleed.
+ */
+export function footprintKey(sessionID: string | null | undefined, callID: string): string {
+  return `${sessionID ?? ""}\u0000${callID}`;
+}
+
 export type FootprintReason =
   | "argument_missing"
   | "result_missing"
@@ -40,6 +49,22 @@ export interface ToolFootprint {
 
 function isPart(value: FootprintEstimate | undefined): value is FootprintPart {
   return value !== undefined && value.ok === true;
+}
+
+/**
+ * Single validation gate for persisted footprint fields, shared by the live
+ * snapshot reader and the CLI formatter. A missing method or a non-finite
+ * combined token count means the value is not displayable; it is never
+ * converted into zero.
+ */
+export function isValidFootprint(value: unknown): value is ToolFootprint {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  if (record.classification !== "estimated" && record.classification !== "unavailable") return false;
+  if (typeof record.method !== "string" || record.method.length === 0) return false;
+  if (record.classification === "estimated"
+    && (typeof record.combinedTokens !== "number" || !Number.isFinite(record.combinedTokens))) return false;
+  return true;
 }
 
 /** Estimate a transient payload. Raw content is never retained. */

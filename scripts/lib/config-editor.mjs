@@ -153,17 +153,20 @@ export function pluginsArrayRange(text) {
   return null;
 }
 
-/** Split an array body into top-level raw items, preserving comments. */
-export function splitArrayItems(body) {
-  const items = [];
+/**
+ * Top-level array item spans. A span starts at the first non-whitespace byte,
+ * including leading comments, so comments between entries remain attached to
+ * an entry and are never silently discarded.
+ */
+function arrayItemSpans(body) {
+  const spans = [];
   let depth = 0;
   let start = -1;
   let inString = false;
   let quote = "";
   for (let i = 0; i < body.length; i += 1) {
     const ch = body[i];
-    if (start < 0 && !/\s/.test(ch)
-      && !(ch === "/" && (body[i + 1] === "/" || body[i + 1] === "*"))) start = i;
+    if (start < 0 && !/\s/.test(ch)) start = i;
     if (inString) {
       if (ch === "\\") { i += 1; continue; }
       if (ch === quote) inString = false;
@@ -183,13 +186,97 @@ export function splitArrayItems(body) {
     if (ch === "[" || ch === "{") depth += 1;
     if (ch === "]" || ch === "}") depth -= 1;
     if (ch === "," && depth === 0) {
-      if (start >= 0) items.push(body.slice(start, i));
+      if (start >= 0) spans.push({ start, end: i, raw: body.slice(start, i) });
       start = -1;
       continue;
     }
   }
-  if (start >= 0) items.push(body.slice(start));
-  return items;
+  if (start >= 0) spans.push({ start, end: body.length, raw: body.slice(start) });
+  return spans;
+}
+
+/** Split an array body into top-level raw items, preserving comments. */
+export function splitArrayItems(body) {
+  return arrayItemSpans(body).map((span) => span.raw);
+}
+
+/** Skip whitespace and JSONC comments, returning the first value index. */
+function skipTrivia(text, start) {
+  let i = start;
+  while (i < text.length) {
+    if (/\s/.test(text[i])) { i += 1; continue; }
+    if (text[i] === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i += 1;
+      continue;
+    }
+    if (text[i] === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i += 1;
+      i += 2;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+/** End index of the first JSON value at/after a position, skipping comments. */
+function jsonValueEnd(text, start) {
+  let i = skipTrivia(text, start);
+  if (i >= text.length) return start;
+  const ch = text[i];
+  if (ch === '"' || ch === "'") {
+    const quote = ch;
+    i += 1;
+    while (i < text.length) {
+      if (text[i] === "\\") { i += 2; continue; }
+      if (text[i] === quote) { i += 1; break; }
+      i += 1;
+    }
+    return i;
+  }
+  if (ch === "{" || ch === "[") {
+    let depth = 0;
+    let inString = false;
+    let stringQuote = "";
+    for (; i < text.length; i += 1) {
+      const c = text[i];
+      if (inString) {
+        if (c === "\\") { i += 1; continue; }
+        if (c === stringQuote) inString = false;
+        continue;
+      }
+      if (c === '"' || c === "'") { inString = true; stringQuote = c; continue; }
+      if (c === "{" || c === "[") depth += 1;
+      if (c === "}" || c === "]") {
+        depth -= 1;
+        if (depth === 0) { i += 1; break; }
+      }
+    }
+    return i;
+  }
+  while (i < text.length && !/[\s,}\]]/.test(text[i])) i += 1;
+  return i;
+}
+
+/** Index of a separator comma after a value, or -1 when absent. */
+function separatorAfter(text, from) {
+  let i = from;
+  while (i < text.length) {
+    if (/\s/.test(text[i])) { i += 1; continue; }
+    if (text[i] === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i += 1;
+      continue;
+    }
+    if (text[i] === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i += 1;
+      i += 2;
+      continue;
+    }
+    return text[i] === "," ? i : -1;
+  }
+  return -1;
 }
 
 function itemValue(raw) {
@@ -212,6 +299,9 @@ export function registrationEntries(text) {
   const body = text.slice(range.bodyStart, range.bodyEnd);
   return splitArrayItems(body)
     .map((raw) => ({ raw, value: itemValue(raw) }))
+    // A trailing comment after a comma has no JSON value; ignore it so
+    // comment-only spans are not mistaken for registrations.
+    .filter((item) => item.value !== null)
     .map((item) => ({ ...item, path: registrationValue(item.value) }));
 }
 
@@ -226,12 +316,29 @@ export function addRegistration(text, absolutePath) {
   const indent = /^\s*\n(\s*)/.exec(body)?.[1] ?? "    ";
   const serialized = JSON.stringify(absolutePath);
   let nextBody;
-  if (body.trim().length === 0) {
+  const spans = arrayItemSpans(body);
+  if (spans.length === 0) {
     nextBody = `${lineBreak}${indent}${serialized}${lineBreak}${indent.slice(0, Math.max(0, indent.length - 2))}`;
   } else {
-    const trailing = /\s*$/.exec(body)[0];
-    const withoutTrailing = body.slice(0, body.length - trailing.length);
-    nextBody = `${withoutTrailing},${lineBreak}${indent}${serialized}${trailing}`;
+    // A trailing comment-only span has no JSON value; anchor on the last span
+    // that actually contains one.
+    const valueSpans = spans.filter((span) => itemValue(span.raw) !== null);
+    if (valueSpans.length === 0) {
+      nextBody = `${body}${lineBreak}${indent}${serialized}`;
+    } else {
+      const last = valueSpans[valueSpans.length - 1];
+      const valueEnd = jsonValueEnd(body, last.start);
+      const comma = separatorAfter(body, valueEnd);
+      // Insert after the last value and its separator (if any), leaving
+      // trailing comments attached to the entry they were written for.
+      let withSeparator = body;
+      let insertAt = body[last.end] === "," ? last.end + 1 : last.end;
+      if (comma < 0) {
+        withSeparator = `${body.slice(0, valueEnd)},${body.slice(valueEnd)}`;
+        insertAt += 1;
+      }
+      nextBody = `${withSeparator.slice(0, insertAt)}${lineBreak}${indent}${serialized}${withSeparator.slice(insertAt)}`;
+    }
   }
   return {
     text: text.slice(0, range.bodyStart) + nextBody + text.slice(range.bodyEnd),
@@ -243,15 +350,25 @@ export function addRegistration(text, absolutePath) {
 export function removeRegistration(text, absolutePath) {
   const range = pluginsArrayRange(text);
   if (range === null) return { text, changed: false };
-  const entries = registrationEntries(text);
-  const keep = entries.filter((entry) => entry.path !== absolutePath);
-  if (keep.length === entries.length) return { text, changed: false };
   const body = text.slice(range.bodyStart, range.bodyEnd);
-  const lineBreak = body.includes("\r\n") ? "\r\n" : "\n";
-  const indent = /^\s*\n(\s*)/.exec(body)?.[1] ?? "    ";
-  const nextBody = keep.length === 0
-    ? `${lineBreak}${indent.slice(0, Math.max(0, indent.length - 2))}`
-    : `${lineBreak}${keep.map((entry) => `${indent}${entry.raw.trim()}`).join(`,${lineBreak}`)}${lineBreak}${indent.slice(0, Math.max(0, indent.length - 2))}`;
+  const spans = arrayItemSpans(body);
+  const removals = spans
+    .filter((span) => registrationValue(itemValue(span.raw)) === absolutePath)
+    .map((span) => {
+      const valueEnd = jsonValueEnd(body, span.start);
+      const separator = separatorAfter(body, valueEnd);
+      // Remove only the value and its separator. Leading and trailing comment
+      // blocks are left in place so unrelated annotations survive uninstall.
+      const end = separator >= 0 && separator <= span.end ? separator + 1 : valueEnd;
+      return { start: skipTrivia(body, span.start), end };
+    });
+  if (removals.length === 0) return { text, changed: false };
+  // Splice only the removed spans: every byte belonging to kept entries,
+  // comments and surrounding structure is left untouched.
+  let nextBody = body;
+  for (const removal of removals.slice().sort((a, b) => b.start - a.start)) {
+    nextBody = nextBody.slice(0, removal.start) + nextBody.slice(removal.end);
+  }
   return {
     text: text.slice(0, range.bodyStart) + nextBody + text.slice(range.bodyEnd),
     changed: true,

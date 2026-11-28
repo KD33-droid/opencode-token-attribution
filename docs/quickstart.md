@@ -17,7 +17,7 @@ can coexist, but the report consumes only the correlator's attribution log.
 
 ## Prerequisites
 
-- Node.js **>= 22.18** and npm (the `.ts` entrypoints need built-in type
+- Node.js **>= 22.19.0** and npm (required by the pinned dependency tree and the `.ts` entrypoints; built-in type
   stripping). `npm run verify:fresh` provides a Linux source-only clean-copy
   install check (8 gates).
 - OpenCode CLI **2.4.1 or 2.4.2** (2.4.2 is the verified target);
@@ -135,7 +135,7 @@ npm test
 ./test/validate-native-tool-hook.sh   # credential-free real-runtime tool-hook check
 ```
 
-Current verification: typecheck PASS, **737/737** tests PASS, and 11/11
+Current verification: typecheck PASS, **749/749** tests PASS, and 11/11
 credential-free runtime scripts exit 0. See `docs/ta-stats-minimal-usage-view-implementation-report.md`
 for the current suite and `docs/m7-1-real-workload-validation-report.md` for
 workload evidence. The full script set is listed in `docs/phase-4c-3-report.md`.
@@ -166,19 +166,21 @@ it displays.
 ### In-conversation summary: `/ta-stats`
 
 The correlator also provides a native, read-only TUI command. Type `/ta-stats`
-in OpenCode to open a dialog with a concise summary of the last completed
-snapshot for the current session. The name `ta-stats` is deliberate: OpenCode
+in OpenCode to open a dialog with a concise view of the current session's live
+usage (falling back to the latest finalized snapshot when no live steps exist).
+The name `ta-stats` is deliberate: OpenCode
 already has a built-in `/stats` command, which this project does not replace.
 
-The command reads the same attribution log as `npm run report`, uses a compact
+The command reads the same attribution log as `npm run report` plus the paired ledger log to assemble its live view, uses a compact
 formatter separate from the CLI one, and opens `ui.dialog.alert(...)` directly.
 It does **not** create a synthetic session message and does not start a model
 turn. A TUI restart is needed after first installing the plugin because the TUI
 entrypoint is loaded at TUI startup.
 
-- Before cleanup there is no snapshot for the current run. `/ta-stats` then
-  reports `No completed prompts for this session yet.` without presenting
-  partial data as final.
+- Before cleanup, `/ta-stats` builds a live view from the current session's
+  records; `No completed prompts for this session yet.` appears only when that
+  live view has no measured steps for the session. It never presents partial
+  data as final.
 - The dialog shows only per-prompt native token totals and estimated tool/MCP
   allocations marked with `~`. It contains no accounting status, reason codes,
   cost, limitations, run-wide totals or session IDs.

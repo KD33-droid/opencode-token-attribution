@@ -15,6 +15,7 @@
  * Missing data is reported as `unknown`, never as an inferred or fabricated
  * number. Schema v1 rollup fields are disclosed only inside HISTORICAL.
  */
+import { isValidFootprint } from "../estimation/footprint.ts";
 import { safeScalar } from "../privacy/scalars.ts";
 
 const UNKNOWN = "unknown";
@@ -131,8 +132,8 @@ interface SessionGroup {
  * this value.
  */
 function footprintEntry(rawCall: Record<string, unknown>): FootprintEntry | undefined {
-  const raw = isObject(rawCall.footprint) ? rawCall.footprint : undefined;
-  if (raw === undefined) return undefined;
+  if (!isValidFootprint(rawCall.footprint)) return undefined;
+  const raw = rawCall.footprint as unknown as Record<string, unknown>;
   const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
   const mcp = scalar(identity?.sourceClass).startsWith("mcp_");
   const estimated = raw.classification === "estimated"
@@ -492,8 +493,9 @@ function tokensForDisplay(rawCall: Record<string, unknown>): {
   tokens: number | undefined;
   fromFootprint: boolean;
 } {
-  const footprint = isObject(rawCall.footprint) ? rawCall.footprint : undefined;
-  const footprintTokens = footprint?.classification === "estimated"
+  const footprint = isValidFootprint(rawCall.footprint) ? rawCall.footprint : undefined;
+  const footprintTokens = footprint !== undefined
+    && footprint.classification === "estimated"
     && typeof footprint.combinedTokens === "number"
     && Number.isFinite(footprint.combinedTokens)
     ? footprint.combinedTokens
@@ -554,9 +556,9 @@ function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry
       seenCalls.add(callID);
       const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
       if (scalar(identity?.sourceClass).startsWith("mcp_")) continue;
-      const allocation = isObject(rawCall.allocation) ? rawCall.allocation : undefined;
-      const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
-      if ((allocation?.classification ?? row?.allocationClass) !== "estimated") continue;
+      // M13: a valid supplementary footprint is independent of allocation
+      // availability. tokensForDisplay() only yields an allocation value when
+      // the allocation itself is estimated, so this cannot fabricate one.
       const display = tokensForDisplay(rawCall);
       if (display.tokens === undefined) continue;
       const name = scalar(rawCall.toolName);

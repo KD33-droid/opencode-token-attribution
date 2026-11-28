@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { removeRegistration, registrationEntries, parseConfig } from "./lib/config-editor.mjs";
 import {
   atomicWrite, configDirFromPaths, defaultInstallDir, execCli, fallbackConfigDir,
+  validInstallMarker,
 } from "./lib/platform.mjs";
 
 function args(argv) {
@@ -85,10 +86,25 @@ function main() {
   }
 
   let removedFiles = false;
-  const marker = join(target, ".m9-installed");
-  if (!opts.keepFiles && existsSync(marker) && existsSync(target)) {
-    rmSync(target, { recursive: true, force: true });
-    removedFiles = true;
+  let preservedReason = null;
+  if (opts.keepFiles) {
+    preservedReason = "keep-files requested";
+  } else if (!edited.changed || !before.includes(pluginPath)) {
+    preservedReason = "no matching registration was removed";
+  } else {
+    const check = validInstallMarker(target);
+    if (!check.ok) {
+      preservedReason = `unverified installation (${check.reason})`;
+    } else {
+      // Re-validate immediately before the destructive operation (TOCTOU).
+      const recheck = validInstallMarker(target);
+      if (!recheck.ok) {
+        preservedReason = `marker changed before deletion (${recheck.reason})`;
+      } else {
+        rmSync(target, { recursive: true, force: true });
+        removedFiles = true;
+      }
+    }
   }
 
   process.stdout.write([
@@ -96,7 +112,7 @@ function main() {
     `config: ${path}`,
     `registration: ${edited.changed ? "removed" : "not present (unchanged)"}`,
     backupPath !== null ? `backup: ${backupPath}` : "backup: none (config unchanged)",
-    `install_files: ${removedFiles ? "removed" : "preserved"}`,
+    `install_files: ${removedFiles ? "removed" : "preserved"}${preservedReason === null ? "" : ` (${preservedReason})`}`,
     "restart_required: yes — restart OpenCode after uninstall",
     "",
   ].join("\n"));

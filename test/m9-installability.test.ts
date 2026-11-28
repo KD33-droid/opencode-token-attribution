@@ -84,7 +84,9 @@ test("M9-06: doctor reports isolated install structurally and leak-free", () => 
     mkdirSync(join(plugin, "tui"), { recursive: true });
     writeFileSync(join(plugin, "index.ts"), "export default {};\n");
     writeFileSync(join(plugin, "tui/index.ts"), "ctx.keymap.layer(() => ({ slash: { name: \"ta-stats\" } }));\n");
-    writeFileSync(join(install, ".m9-installed"), "{}\n");
+    writeFileSync(join(install, ".m9-installed"), `${JSON.stringify({
+      installer: "m9", version: 1, schema: 2, installDir: install, pluginPath: plugin,
+    })}\n`);
     const checks = runDoctor({ config: configPath, installDir: install }) as Array<{ name: string; status: string }>;
     const byName = new Map(checks.map((check) => [check.name, check]));
     assert.equal(byName.get("plugin_registration")?.status, "PASS");

@@ -12,7 +12,7 @@ Scope for all agents working in this repository.
 
 ## Technical constraints
 
-- OpenCode V2 only. Target OpenCode CLI 2.4.1 initially.
+- OpenCode V2 only. Verification target: OpenCode CLI 2.4.2.
 - Use `@opencode/plugin@2.4.x`. Never use `@opencode-ai/plugin@1.x`.
 - Do not implement V1 compatibility. Do not use V1 config keys, events, or hook names.
 - Verify API claims against pinned sources (installed declarations / exact version tag). Record them in `docs/api-verification.md`.
@@ -39,9 +39,9 @@ Scope for all agents working in this repository.
 
 ## Config safety
 
-- Never modify the user's global OpenCode config (`~/.config/opencode/opencode.jsonc`).
+- During development, never modify the user's global OpenCode config (`~/.config/opencode/opencode.jsonc`); the shipped installer may write it with a backup when the user explicitly runs it.
 - Use only the isolated project-local development configuration for smoke tests.
 
 ## Current phase
 
-M12 consolidation (stabilization/audit milestone). Current baseline: typecheck PASS, 737/737 tests PASS, 11/11 credential-free runtime scripts PASS, `npm run verify:fresh` 8/8, `npm run smoke` 13/13, schema v2. Local commits exist; nothing has been pushed. See `docs/m12-repository-consolidation-report.md` for the consolidated state. Out of scope: new features, public release, pricing, standalone dashboards/telemetry, and tokenizer-exact billing claims.
+M13 publication-blocker remediation (stabilization milestone). Current baseline: typecheck PASS, 749/749 tests PASS, 11/11 credential-free runtime scripts PASS, `npm run verify:fresh` 8/8, `npm run smoke` 13/13, schema v2. Local commits exist; nothing has been pushed. See `docs/m13-publication-blocker-remediation-report.md` for the current consolidated state. Out of scope: new features, public release, pricing, standalone dashboards/telemetry, and tokenizer-exact billing claims.

@@ -9,7 +9,7 @@ the OpenCode global configuration.
 
 - OpenCode CLI **2.4.1 or 2.4.2** (2.4.2 is the verification target). The V2
   plugin API is required; V1 is not supported.
-- Node.js **>= 22.18** and npm (the `.ts` entrypoints need built-in type stripping).
+- Node.js **>= 22.19.0** and npm (required by the pinned dependency tree).
 - **Verified host:** Linux. The Node-based installer, uninstaller, doctor,
   smoke and fresh-tree verification use portable APIs but have **not** been
   executed on macOS or Windows. The `test/validate-*.sh` runtime suite and its
@@ -28,11 +28,13 @@ npm run install:plugin
 
 The installer:
 
-1. Verifies Node >= 22.18, npm and OpenCode 2.x.
+1. Verifies Node >= 22.19.0, npm and OpenCode 2.x.
 2. Copies the source to `$XDG_DATA_HOME/opencode-token-attribution` (default
    `~/.local/share/opencode-token-attribution`).
 3. Runs `npm ci` in that directory (plain `npm ci` includes devDependencies;
-   `@opencode/plugin` is listed there but is required at plugin runtime).
+   `@opencode/plugin` is listed there but is required at plugin runtime). The
+   installer reads and backs up the full global config; it does not parse,
+   expose or transmit credentials found there.
 4. Finds the global config via `opencode debug paths` and adds one absolute
    plugin registration to `plugins`.
 5. Writes a timestamped backup before changing the config.
@@ -110,8 +112,8 @@ place, or `--config` / `--install-dir` for isolated testing.
 
 ## Known limitations
 
-- Node >= 22.18 is required; Linux is verified, macOS/Windows are untested and
-  the bash runtime suite is Linux-only.
+- Node >= 22.19.0 is required; Linux is verified, macOS/Windows are untested
+  and the bash runtime suite and fixture smoke test are Linux-only.
 - OpenCode 2.4.2 does not propagate plugin `options` to the TUI plugin; the
   environment overrides for log paths do work.
 - The CLI report renders supplementary footprint fields in a labelled section;

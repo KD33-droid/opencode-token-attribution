@@ -12,7 +12,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isolatedEnv, runCli } from "./lib/platform.mjs";
+import { isolatedEnv, NODE_FLOOR, nodeFloorOk, runCli } from "./lib/platform.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FAKE_SERVER = join(REPO, "test/fixtures/fake-model-server.mjs");
@@ -180,6 +180,10 @@ async function main() {
   if (opts.help) {
     process.stdout.write("Usage: node scripts/smoke.mjs [--plugin <repo-or-install-dir>]\n");
     return 0;
+  }
+  if (!nodeFloorOk()) {
+    process.stderr.write(`M9 smoke: FAILED — Node ${NODE_FLOOR} is required\n`);
+    return 1;
   }
   const root = mkdtempSync(join(tmpdir(), "opencode-m9-smoke-"));
   const results = [];

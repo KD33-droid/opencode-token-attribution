@@ -12,3 +12,6 @@ coverage/
 dist/
 # Machine-specific local development config
 opencode.dev.jsonc
+
+# Internal ops note (account / credential-helper details) - local only
+docs/github-push-authentication-diagnosis.md

@@ -29,8 +29,9 @@ Prompt 2 — 8,320 tokens
 The dialog deliberately contains no session IDs, schema/version text, status
 codes, accounting equations, diagnostics, limitations, cost, or run-wide
 totals. The detailed report remains available through the CLI (`npm run report`).
-Before a session reaches plugin cleanup, `/ta-stats` reports that no completed
-prompt is available; it does not present partial data as final.
+`/ta-stats` builds a live view from the current session's active records before
+cleanup and falls back to a finalized snapshot only when no live steps exist; it
+never presents partial data as final.
 
 ## What it does
 
@@ -72,17 +73,17 @@ addend. Cost is preserved in snapshots but not shown in `/ta-stats`.
 
 - OpenCode CLI 2.4.1 and 2.4.2 have been exercised; 2.4.2 is the target.
 - `@opencode/plugin` is pinned to 2.4.1; V1 APIs are not supported.
-- Node.js **>= 22.18** is required for the `.ts` entrypoints. Installation and
+- Node.js **>= 22.19.0** is required by the pinned dependency tree. Installation and
   genuine validation have been exercised on **Linux only**. The Node-based
   tooling is portable by construction but macOS/Windows are untested; the bash
-  runtime scripts are Linux-only. See
+  runtime scripts and the fixture smoke test are Linux-only. See
   [docs/m11-cross-platform-report.md](docs/m11-cross-platform-report.md).
 - Native V2 server and TUI entrypoints are used. Built-in `/stats` is untouched.
 
 ## Quick install
 
 ```sh
-npm run install:plugin   # copy + npm ci + register absolute path
+npm run install:plugin   # copy + npm ci + register absolute path in global config
 npm run doctor           # metadata-only checks; exit 0 healthy / 1 failed / 2 usage
 npm run smoke            # credential-free fixture smoke test
 npm run uninstall:plugin # remove only our registration and marker-scoped files
@@ -93,7 +94,9 @@ configuration changes, diagnostics, troubleshooting and uninstall instructions
 are in [docs/installation.md](docs/installation.md). For isolated testing with
 an explicit config and fresh `HOME`, see [docs/quickstart.md](docs/quickstart.md).
 Never edit a user's global config during development without authorization;
-the installer supports `--config` for isolated test files.
+the installer supports `--config` for isolated test files. Normal installation
+reads and backs up the global config; the installer does not parse, expose or
+transmit credentials found there.
 
 ## Logs and reporting
 
@@ -149,7 +152,7 @@ JSONL as project data and scan it before sharing.
 ## Verification status
 
 - `npm run typecheck`: PASS
-- `npm test`: 737/737 PASS
+- `npm test`: 749/749 PASS
 - Credential-free runtime scripts: 11/11 PASS
 - Fresh-checkout install check (`npm run verify:fresh`): 8/8 PASS
 - Fixture smoke test (`npm run smoke`): 13/13 PASS
