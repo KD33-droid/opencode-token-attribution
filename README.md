@@ -144,7 +144,7 @@ JSONL as project data and scan it before sharing.
 - Escape dismissal of the TUI dialog is not verified; config-option propagation
   to the TUI plugin was not observed under 2.4.2 (the environment override
   works).
-- No npm publishing, LICENSE, CI or public release; installation is local-only.
+- No npm publishing, CI or public release; installation is local-only.
 - `/ta-stats` is TUI-only; it is absent from headless/API sessions.
 - Plugin `options` are not propagated to the TUI in 2.4.2; environment log-path
   overrides work.
@@ -164,4 +164,5 @@ known limitations.
 
 ## License
 
-No license has been added; the repository is private and unpublished.
+MIT License. See [LICENSE](LICENSE). The repository is private and unpublished;
+licensing applies if it is published later.
