@@ -1,0 +1,118 @@
+# Installation and first run
+
+This is a local, unpublished plugin. There is no npm release and no public
+installer. The installer below copies the repository to a stable directory,
+installs its pinned dependencies and registers an **absolute local path** in
+the OpenCode global configuration.
+
+## Prerequisites
+
+- OpenCode CLI **2.4.1 or 2.4.2** (2.4.2 is the verification target). The V2
+  plugin API is required; V1 is not supported.
+- Node.js **>= 22** and npm.
+- A POSIX environment (Linux/macOS). OpenCode itself supports more platforms,
+  but this installer has only been exercised on Linux; do not assume verified
+  Windows support.
+- A local clone of this repository. No credentials or network model access are
+  required for installation or the smoke test.
+
+## Install
+
+From the repository root:
+
+```sh
+npm run install:plugin
+```
+
+The installer:
+
+1. Verifies Node >= 22, npm and OpenCode 2.x.
+2. Copies the source to `$XDG_DATA_HOME/opencode-token-attribution` (default
+   `~/.local/share/opencode-token-attribution`).
+3. Runs `npm ci` in that directory.
+4. Finds the global config via `opencode debug paths` and adds one absolute
+   plugin registration to `plugins`.
+5. Writes a timestamped backup before changing the config.
+6. Is idempotent: a second run leaves the config unchanged.
+
+Useful overrides for testing (never needed for normal use):
+
+```sh
+node scripts/install.mjs --install-dir /tmp/example/install --config /tmp/example/opencode.jsonc
+node scripts/install.mjs --skip-deps          # source-only copy
+```
+
+**Restart OpenCode after installation.** The server plugin loads at server
+start and the TUI part (`/ta-stats`) loads at TUI start; an already-running TUI
+will not see either.
+
+## Verify
+
+```sh
+npm run doctor
+npm run smoke          # credential-free, fixture-based
+npm run verify:fresh   # clean-checkout install matrix
+npm test
+```
+
+`doctor` exits 0 when all structural checks pass, 1 on a failed check and 2 on
+usage errors. It reports metadata only: versions, paths, registration counts,
+entrypoint presence, log sizes and record-kind counts. It never prints prompts,
+tool arguments, results, credentials or raw session/call IDs.
+
+The global config is only read by the installer/doctor. During development,
+test with `--config` pointing at an isolated file, or with an isolated `HOME`
+and `OPENCODE_CONFIG` as shown in `docs/quickstart.md`.
+
+## First run
+
+1. Start OpenCode from a directory where you want `.smoke/` logs written.
+2. Use at least one prompt that causes a tool call.
+3. In the TUI, open the command palette (`Ctrl+P`) and search for
+   `Token Attribution`, or type `/ta-stats` in the prompt input.
+4. The dialog shows one line per prompt with native input and deltas, plus
+   `Tools:` and `MCP:` estimates marked `~`. Empty categories show `None`.
+5. Finalized snapshots appear at cleanup. Read the full report with:
+   ```sh
+   npm run report -- "${OPENCODE_TOKEN_ATTRIBUTION_ATTRIBUTION_LOG:-.smoke/attribution.jsonl}"
+   ```
+
+`/ta-stats` is a **TUI** command. It is not available in `opencode run`, API or
+agent sessions. If the command is missing, restart the TUI and run `doctor`.
+
+## How live statistics work
+
+While a session is active, `/ta-stats` selects the attribution/ledger pair that
+contains that session's records (explicit env overrides, then cwd, home and
+plugin-relative candidates). It builds a schema v2 view from live step records
+and per-call tool/MCP records. A finalized snapshot is used only as a fallback
+when no live steps exist for the session, so a stale snapshot is never silently
+presented as current-session data.
+
+Native input/output/reasoning/cache values come from OpenCode usage events.
+Tool and MCP `~` figures are independent structural estimates; they are never
+added to native totals and are never presented as measured or billed usage.
+
+## Uninstall
+
+```sh
+npm run uninstall:plugin
+```
+
+This removes only registrations pointing at the installed plugin directory,
+backs up the config first, and deletes the install directory only when it has
+the installer marker. Unrelated plugins, settings and files are preserved.
+Restart OpenCode afterwards. Use `--keep-files` to leave the copied source in
+place, or `--config` / `--install-dir` for isolated testing.
+
+## Known limitations
+
+- Node >= 22 is declared but there is no published OS/install matrix; only the
+  local Linux path has been exercised.
+- OpenCode 2.4.2 does not propagate plugin `options` to the TUI plugin; the
+  environment overrides for log paths do work.
+- The CLI report does not render footprint fields, although snapshots carry
+  them.
+- Estimates are byte heuristics, not model tokenizers.
+- No telemetry, credentials or external model calls are used by installation,
+  diagnostics or the smoke test.

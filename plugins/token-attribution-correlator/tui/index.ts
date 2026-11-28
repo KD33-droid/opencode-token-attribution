@@ -99,6 +99,10 @@ const definition: Definition = {
     }
     const registry = { toolList: [], mcpList: mcpData === null ? null : { data: mcpData } };
 
+    // M9: keep the slot-rendered keymap layer (the pattern OpenCode's own
+    // /stats command uses) and add discovery metadata only. Group/suggested
+    // make "ta-stats" searchable in the palette without changing the command
+    // identity or the tested slot/disposal contract.
     const dispose = ctx.ui.slot({
       append: "app",
       render: () => ctx.keymap.layer(() => ({
@@ -106,7 +110,9 @@ const definition: Definition = {
         commands: [{
           id: COMMAND_ID,
           title: "Token Attribution",
-          description: "Show the latest token-attribution snapshot in a dialog",
+          description: "Show the latest token-attribution snapshot in a dialog (/ta-stats)",
+          group: "Token Attribution",
+          suggested: true,
           slash: { name: COMMAND_NAME },
           palette: true,
           run: () => {

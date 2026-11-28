@@ -64,36 +64,26 @@ preserved in snapshots but not shown in `/ta-stats`.
 
 ## Compatibility
 
-- OpenCode CLI 2.4.1 and 2.4.2 have been exercised. Current verification target
-  is 2.4.2 with documented limitations.
-- `@opencode/plugin` is pinned to 2.4.1; an SDK bump has not been performed.
-- Node.js >= 22 is the declared minimum; no fresh-clone install matrix exists.
-- The correlator uses native V2 server and TUI plugin entrypoints. Built-in
-  `/stats` is not modified or overridden.
+- OpenCode CLI 2.4.1 and 2.4.2 have been exercised; 2.4.2 is the target.
+- `@opencode/plugin` is pinned to 2.4.1; V1 APIs are not supported.
+- Node.js >= 22 is the declared minimum. Installation has been exercised on
+  Linux only; no cross-platform matrix is claimed.
+- Native V2 server and TUI entrypoints are used. Built-in `/stats` is untouched.
 
-## Installation and configuration
+## Quick install
 
-1. Install dependencies from the project root: `npm install`.
-2. Use the checked-in [`opencode.attribution.jsonc`](opencode.attribution.jsonc)
-   template. Keep it at the project root: OpenCode 2.4.x resolves relative
-   plugin paths against the config document's directory.
-3. Start OpenCode with an isolated `HOME` and select the config explicitly:
+```sh
+npm run install:plugin   # copy + npm ci + register absolute path
+npm run doctor           # structural health check
+npm run smoke            # credential-free fixture smoke test
+```
 
-   ```sh
-   SMOKE="$(mktemp -d /tmp/opencode/ta-smoke.XXXXXX)"
-   mkdir -p "$SMOKE/home/.config/opencode" .smoke
-   HOME="$SMOKE/home" OPENCODE_CONFIG="$PWD/opencode.attribution.jsonc" opencode
-   ```
-
-4. Restart the TUI after first installing the plugin: the TUI plugin
-   entrypoint is loaded at TUI startup.
-5. Verify with `opencode --version`, `opencode debug config --standalone`, and
-   the presence of a `setup` marker plus an `attribution_snapshot` line in the
-   attribution JSONL after a session reaches cleanup.
-
-Do not edit the user's global OpenCode config unless separately and explicitly
-authorized. See [quickstart](docs/quickstart.md) for the isolated procedure,
-environment variables, and troubleshooting.
+Restart OpenCode (and the TUI) after installing. The full first-run guide,
+configuration changes, diagnostics, troubleshooting and uninstall instructions
+are in [docs/installation.md](docs/installation.md). For isolated testing with
+an explicit config and fresh `HOME`, see [docs/quickstart.md](docs/quickstart.md).
+Never edit a user's global config during development without authorization;
+the installer supports `--config` for isolated test files.
 
 ## Logs and reporting
 
@@ -137,14 +127,18 @@ JSONL as project data and scan it before sharing.
 - Escape dismissal of the TUI dialog is not verified; config-option propagation
   to the TUI plugin was not observed under 2.4.2 (the environment override
   works).
-- No packaging, LICENSE, CI, fresh-clone matrix, release or public installation
-  path exists yet.
+- No npm publishing, LICENSE, CI or public release; installation is local-only.
+- `/ta-stats` is TUI-only; it is absent from headless/API sessions.
+- Plugin `options` are not propagated to the TUI in 2.4.2; environment log-path
+  overrides work.
 
 ## Verification status
 
 - `npm run typecheck`: PASS
-- `npm test`: 645/645 PASS
+- `npm test`: 717/717 PASS
 - Credential-free runtime scripts: 11/11 PASS
+- Fresh-checkout install check (`npm run verify:fresh`): 8/8 PASS
+- Fixture smoke test (`npm run smoke`): 13/13 PASS
 - OpenCode 2.4.2 compatibility: VERIFIED COMPATIBLE WITH LIMITATIONS
 - Real-workload validation: PASSED WITH LIMITATIONS
 

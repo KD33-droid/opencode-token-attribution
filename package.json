@@ -7,7 +7,12 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "report": "node scripts/report.ts"
+    "report": "node scripts/report.ts",
+    "install:plugin": "node scripts/install.mjs",
+    "uninstall:plugin": "node scripts/uninstall.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "verify:fresh": "node scripts/verify-fresh-clone.mjs"
   },
   "devDependencies": {
     "@opencode/plugin": "2.4.1",
