@@ -2,6 +2,8 @@
 
 **Status:** all in-scope technical blockers from the final publication audit have been remediated and verified on Linux. The legal/license decision is deliberately deferred to the repository owner, and the maintainer ops note is untracked but still present in Git history. No commits or pushes were performed.
 
+> **M13.2 update:** the owner subsequently approved the **MIT License**. A standard `LICENSE`, `package.json`/lockfile metadata and README references have been added in a later commit. Statements below about a deferred license decision are historical and superseded by the M13.2 license finalization.
+
 ## 1. Summary
 
 Remediated: internal ops note removed from the tracked tree (preserved locally), npm detection, config file permission preservation, JSONC comment preservation, uninstall marker validation, CLI/TUI footprint parity and correlation keying, shared footprint validation, Node floor alignment to `>=22.19.0`, Windows shim quoting, smoke classification, installer privacy wording, and active documentation consistency.
