@@ -401,35 +401,80 @@ interface UsageEntry {
  * unavailable rows are omitted rather than shown as fabricated zero. MCP rows
  * are identified by their allowlisted source class, never by run-wide rollups.
  */
+function tokensForDisplay(rawCall: Record<string, unknown>): {
+  tokens: number | undefined;
+  fromFootprint: boolean;
+} {
+  const footprint = isObject(rawCall.footprint) ? rawCall.footprint : undefined;
+  const footprintTokens = footprint?.classification === "estimated"
+    && typeof footprint.combinedTokens === "number"
+    && Number.isFinite(footprint.combinedTokens)
+    ? footprint.combinedTokens
+    : undefined;
+  const allocation = isObject(rawCall.allocation) ? rawCall.allocation : undefined;
+  const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
+  const estimated = (allocation?.classification ?? row?.allocationClass) === "estimated";
+  const allocationTokens = estimated && row !== undefined && typeof row.allocated === "number"
+    && Number.isFinite(row.allocated)
+    ? row.allocated
+    : undefined;
+  return {
+    tokens: footprintTokens ?? allocationTokens,
+    fromFootprint: footprintTokens !== undefined,
+  };
+}
+
 function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry[] {
   const entries = new Map<string, number>();
-  const seenCalls = new Set<string>();
-  for (const rawCall of arrayOf(step.toolCalls)) {
-    if (!isObject(rawCall)) continue;
-    const callID = scalar(rawCall.callID, "");
-    if (callID.length === 0 || seenCalls.has(callID)) continue;
-    seenCalls.add(callID);
-    const allocation = isObject(rawCall.allocation) ? rawCall.allocation : undefined;
-    const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
-    if ((allocation?.classification ?? row?.allocationClass) !== "estimated") continue;
-    // Prefer the supplementary token-footprint estimate when present; older
-    // records keep the established estimated-allocation-share display.
-    const footprint = isObject(rawCall.footprint) ? rawCall.footprint : undefined;
-    const footprintTokens = footprint?.classification === "estimated"
-      && typeof footprint.combinedTokens === "number"
-      && Number.isFinite(footprint.combinedTokens)
-      ? footprint.combinedTokens
-      : undefined;
-    const allocationTokens = row === undefined ? undefined : row.allocated;
-    const tokens = footprintTokens ?? allocationTokens;
-    if (typeof tokens !== "number" || !Number.isFinite(tokens)) continue;
-    const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
-    const isMcp = scalar(identity?.sourceClass).startsWith("mcp_");
-    if (isMcp !== mcp) continue;
-    const name = mcp
-      ? scalar(identity?.serverKey, "") || scalar(rawCall.toolName)
-      : scalar(rawCall.toolName);
-    entries.set(name, (entries.get(name) ?? 0) + tokens);
+  const calls = arrayOf(step.toolCalls).filter(isObject);
+
+  if (mcp) {
+    // M8.2: real MCP calls produce several records per callID (durable, before,
+    // after). An early durable record can be allocation-unavailable while a
+    // later hook record carries a valid footprint. Select the best display
+    // value per callID: an estimated footprint first, otherwise an estimated
+    // allocation share. A footprint is independent of output allocation, so
+    // it is shown even when allocation is unavailable.
+    const byCall = new Map<string, Record<string, unknown>[]>();
+    for (const rawCall of calls) {
+      const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
+      if (!scalar(identity?.sourceClass).startsWith("mcp_")) continue;
+      const callID = scalar(rawCall.callID, "");
+      if (callID.length === 0) continue;
+      const group = byCall.get(callID) ?? [];
+      group.push(rawCall);
+      byCall.set(callID, group);
+    }
+    for (const group of byCall.values()) {
+      let chosen: { tokens: number; name: string } | undefined;
+      for (const rawCall of group) {
+        const display = tokensForDisplay(rawCall);
+        if (display.tokens === undefined) continue;
+        const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
+        const name = scalar(identity?.serverKey, "") || scalar(rawCall.toolName);
+        chosen = { tokens: display.tokens, name };
+        if (display.fromFootprint) break;
+      }
+      if (chosen === undefined) continue;
+      entries.set(chosen.name, (entries.get(chosen.name) ?? 0) + chosen.tokens);
+    }
+  } else {
+    // Local tools: preserve the established first-occurrence-only behaviour.
+    const seenCalls = new Set<string>();
+    for (const rawCall of calls) {
+      const callID = scalar(rawCall.callID, "");
+      if (callID.length === 0 || seenCalls.has(callID)) continue;
+      seenCalls.add(callID);
+      const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
+      if (scalar(identity?.sourceClass).startsWith("mcp_")) continue;
+      const allocation = isObject(rawCall.allocation) ? rawCall.allocation : undefined;
+      const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
+      if ((allocation?.classification ?? row?.allocationClass) !== "estimated") continue;
+      const display = tokensForDisplay(rawCall);
+      if (display.tokens === undefined) continue;
+      const name = scalar(rawCall.toolName);
+      entries.set(name, (entries.get(name) ?? 0) + display.tokens);
+    }
   }
   return [...entries.entries()]
     .map(([name, tokens]) => ({ name, tokens }))
