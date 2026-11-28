@@ -4,7 +4,8 @@ An experimental OpenCode V2 plugin that records local, content-free token usage
 and shows a compact `/ta-stats` summary inside the TUI.
 
 This is an alpha for evaluation, not a production-ready package. It is
-`private`, unpublished, and has no releases or install matrix yet.
+`private`, unpublished, with no release or multi-OS install matrix. A Linux
+clean-checkout verification exists (`npm run verify:fresh`).
 
 ## What the user sees
 
@@ -56,26 +57,35 @@ prompt is available; it does not present partial data as final.
 | Prompt total | Derived sum of native input, output, reasoning and cache buckets; shown as a plain count |
 | Tool allocation | Estimated share of measured output; shown with `~` |
 | MCP allocation | Estimated share of measured output; shown with `~`, never added to prompt totals |
+| Tool/MCP footprint | Independent byte-proxy estimate (`ceil(structural bytes / 4)`) of argument + result payload; shown with `~` in TUI and a labelled CLI section |
 | Unavailable usage | Omitted from the compact view; retained as a first-class value in the snapshot |
 
-No per-tool or per-MCP number is presented as measured model output. MCP
-rollups are run-wide derived metadata and are not a token addend. Cost is
-preserved in snapshots but not shown in `/ta-stats`.
+Native usage comes from OpenCode's own accounting and is never modified. Attributions
+divide the measured output bucket. Footprints are separate supplementary estimates,
+are not provider billing or tokenizer-exact counts, and are never added to native
+totals. MCP identity uses a closed ladder (`mcp_resolved`, `mcp_probable`,
+`mcp_inferred`, `mcp_unresolved`); ambiguous identities are withheld from estimates
+rather than guessed. MCP rollups are run-wide derived metadata and are not a token
+addend. Cost is preserved in snapshots but not shown in `/ta-stats`.
 
 ## Compatibility
 
 - OpenCode CLI 2.4.1 and 2.4.2 have been exercised; 2.4.2 is the target.
 - `@opencode/plugin` is pinned to 2.4.1; V1 APIs are not supported.
-- Node.js >= 22 is the declared minimum. Installation has been exercised on
-  Linux only; no cross-platform matrix is claimed.
+- Node.js **>= 22.18** is required for the `.ts` entrypoints. Installation and
+  genuine validation have been exercised on **Linux only**. The Node-based
+  tooling is portable by construction but macOS/Windows are untested; the bash
+  runtime scripts are Linux-only. See
+  [docs/m11-cross-platform-report.md](docs/m11-cross-platform-report.md).
 - Native V2 server and TUI entrypoints are used. Built-in `/stats` is untouched.
 
 ## Quick install
 
 ```sh
 npm run install:plugin   # copy + npm ci + register absolute path
-npm run doctor           # structural health check
+npm run doctor           # metadata-only checks; exit 0 healthy / 1 failed / 2 usage
 npm run smoke            # credential-free fixture smoke test
+npm run uninstall:plugin # remove only our registration and marker-scoped files
 ```
 
 Restart OpenCode (and the TUI) after installing. The full first-run guide,
@@ -114,11 +124,15 @@ JSONL as project data and scan it before sharing.
 
 ## Limitations
 
-- Estimated tool/MCP shares are byte-proxy estimates, never measured tokens.
+- Estimated tool/MCP shares and footprints are byte-proxy estimates, never
+  measured tokens. Footprints use `ceil(bytes/4)` with 1 MiB/depth-32 caps;
+  escaping, non-text payloads, compaction and provider-specific accounting all
+  reduce fidelity. No model-specific tokenizer is claimed.
 - Native input, reasoning and cache buckets are reported as a derived total,
   not attributed to tools; cost is not shown in the TUI.
-- Snapshots appear only at cleanup; there is no live in-progress usage, per-run
-  ID, or timeline reconstruction.
+- Finalized snapshots are written at cleanup; `/ta-stats` can build a live view
+  from active-session records before cleanup. There is no per-run ID or
+  timeline reconstruction.
 - MCP rollups are run-wide and non-additive; per-prompt MCP values come from
   per-call MCP identities.
 - Real-provider end-to-end validation remains a pilot-entry condition;
@@ -135,7 +149,7 @@ JSONL as project data and scan it before sharing.
 ## Verification status
 
 - `npm run typecheck`: PASS
-- `npm test`: 717/717 PASS
+- `npm test`: 737/737 PASS
 - Credential-free runtime scripts: 11/11 PASS
 - Fresh-checkout install check (`npm run verify:fresh`): 8/8 PASS
 - Fixture smoke test (`npm run smoke`): 13/13 PASS

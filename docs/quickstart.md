@@ -17,10 +17,12 @@ can coexist, but the report consumes only the correlator's attribution log.
 
 ## Prerequisites
 
-- Node.js **>= 22** and npm. This is the declared minimum; a fresh-clone clean
-  install matrix is still outstanding.
-- OpenCode CLI **2.4.1** (`opencode --version`); `@opencode/plugin@2.4.1` is
-  pinned through `npm install`. Do not use the V1 `@opencode-ai/plugin` package.
+- Node.js **>= 22.18** and npm (the `.ts` entrypoints need built-in type
+  stripping). `npm run verify:fresh` provides a Linux source-only clean-copy
+  install check (8 gates).
+- OpenCode CLI **2.4.1 or 2.4.2** (2.4.2 is the verified target);
+  `@opencode/plugin@2.4.1` is pinned through `npm install`. Do not use the V1
+  `@opencode-ai/plugin` package.
 - Run all commands from the project root. Log defaults are resolved relative to
   the process working directory.
 - No credentials are needed for the credential-free local fixture. Free
@@ -33,12 +35,12 @@ can coexist, but the report consumes only the correlator's attribution log.
 The user's global config (`~/.config/opencode/opencode.jsonc`) must never be
 modified. Isolation is achieved with a fresh `HOME`, which redirects data,
 state, cache, DB, log and repo paths. `OPENCODE_CONFIG` is used only to select
-the config document; verified with OpenCode v2.4.1, it does not replace the
+the config document; verified with OpenCode 2.4.1/2.4.2, it does not replace the
 isolated `HOME` for state paths. Do not use unrelated `OPENCODE_CONFIG_*`
 variables for isolation.
 
 1. Use the checked-in `opencode.attribution.jsonc` at the project root. Keep it
-   there: OpenCode v2.4.1 resolves `./` plugin paths relative to the config
+   there: OpenCode 2.4.x resolves `./` plugin paths relative to the config
    file's own directory, not the process working directory. Copying this file
    into the isolated HOME makes `./plugins/...` point at the wrong directory
    and silently prevents plugin load.
@@ -76,7 +78,7 @@ variables for isolation.
 3. Confirm isolation and config selection before running a session:
 
    ```sh
-   opencode --version          # expect v2.4.1
+   opencode --version          # expect 2.4.1 or 2.4.2 (2.4.2 verified)
    opencode debug paths        # data/state/cache/DB/log under the temp HOME
    opencode debug config --standalone   # must list the project-root config
                                         # document, with no global credentials
@@ -133,7 +135,7 @@ npm test
 ./test/validate-native-tool-hook.sh   # credential-free real-runtime tool-hook check
 ```
 
-Current verification: typecheck PASS, **645/645** tests PASS, and 11/11
+Current verification: typecheck PASS, **737/737** tests PASS, and 11/11
 credential-free runtime scripts exit 0. See `docs/ta-stats-minimal-usage-view-implementation-report.md`
 for the current suite and `docs/m7-1-real-workload-validation-report.md` for
 workload evidence. The full script set is listed in `docs/phase-4c-3-report.md`.
@@ -211,7 +213,7 @@ npm run report -- "$SMOKE/logs/attribution.jsonl"
   they are never measured. Native `input`, `reasoning` and cache buckets are
   preserved as supplementary measured usage where available, but remain
   unattributed at tool level and never enter output allocation.
-- No pricing, cost estimation, tokenizer, UI, dashboard, or external telemetry.
+- No pricing, cost estimation, tokenizer, standalone UI/dashboard, or external telemetry; `/ta-stats` is the only TUI surface.
 - Snapshots appear only at cleanup; there is no per-run ID and no `at` field on
   snapshots, so no timeline can be reconstructed.
 - Run-wide counters are global; do not split them per session.
@@ -226,7 +228,7 @@ npm run report -- "$SMOKE/logs/attribution.jsonl"
 - Historical v1 JSONL artifacts may show `sourceClass:"unresolved"` with
   `minConfidence:"high"`; that combination is forbidden in current v2 and must
   not be treated as current output. See [the output guide](output-guide.md#schema-v1v2-warning).
-- This repository has no commits and is not published; the package is private.
+- This repository has local commits (not pushed) and is not published; the package is private.
 
 ## Privacy
 

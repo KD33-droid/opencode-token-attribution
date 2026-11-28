@@ -6,15 +6,16 @@
  * with npm ci, and registers an absolute plugin path in the OpenCode global
  * configuration without disturbing any other configuration entry.
  */
-import { execFileSync } from "node:child_process";
 import {
-  cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync,
+  cpSync, existsSync, mkdirSync, readFileSync, rmSync,
   writeFileSync, copyFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { addRegistration, parseConfig, registrationEntries } from "./lib/config-editor.mjs";
+import {
+  atomicWrite, configDirFromPaths, defaultInstallDir, execCli, fallbackConfigDir, runCli,
+} from "./lib/platform.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN_REL = "plugins/token-attribution-correlator";
@@ -34,26 +35,16 @@ function args(argv) {
   return out;
 }
 
-function xdgData() {
-  return process.env.XDG_DATA_HOME && process.env.XDG_DATA_HOME.length > 0
-    ? resolve(process.env.XDG_DATA_HOME)
-    : join(homedir(), ".local", "share");
-}
-
-function defaultInstallDir() {
-  return join(xdgData(), "opencode-token-attribution");
-}
-
 function opencodeConfigDir() {
+  let discovered;
   try {
-    const text = execFileSync("opencode", ["debug", "paths"], { encoding: "utf8", timeout: 15000 });
-    const line = text.split("\n").find((l) => /^config\s/.test(l));
-    if (line !== undefined) return resolve(line.trim().split(/\s+/)[1]);
+    discovered = configDirFromPaths(execCli("opencode", ["debug", "paths"], { timeout: 15000 }));
   } catch {
-    // Fall back to the documented default location.
+    discovered = undefined;
   }
-  if (process.env.XDG_CONFIG_HOME) return resolve(process.env.XDG_CONFIG_HOME, "opencode");
-  return join(homedir(), ".config", "opencode");
+  if (discovered !== undefined) return discovered;
+  process.stderr.write("M9: warning: OpenCode config discovery failed; using platform fallback\n");
+  return fallbackConfigDir();
 }
 
 function resolveConfigPath(override) {
@@ -67,15 +58,18 @@ function resolveConfigPath(override) {
 }
 
 function requirePrereqs() {
-  const major = Number(process.versions.node.split(".")[0]);
-  if (!Number.isFinite(major) || major < 22) throw new Error("Node.js >= 22 is required");
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  // Node runs .ts entrypoints without a flag only from 22.18.
+  if (!Number.isFinite(major) || major < 22 || (major === 22 && !(minor >= 18))) {
+    throw new Error("Node.js >= 22.18 is required for TypeScript entrypoints");
+  }
   try {
-    execFileSync("npm", ["--version"], { stdio: "ignore", timeout: 15000 });
+    runCli("npm", ["--version"], { stdio: "ignore", timeout: 15000 });
   } catch {
     throw new Error("npm is required to install dependencies");
   }
   try {
-    const version = execFileSync("opencode", ["--version"], { encoding: "utf8", timeout: 15000 }).trim();
+    const version = execCli("opencode", ["--version"], { timeout: 15000 }).trim();
     if (!/^opencode\s+v?2\./.test(version)) throw new Error("unsupported OpenCode version");
   } catch (error) {
     if (error instanceof Error && error.message === "unsupported OpenCode version") throw error;
@@ -95,16 +89,6 @@ function copyRepository(dest) {
     },
   });
   writeFileSync(join(dest, MARKER), `${JSON.stringify({ installer: "m9", version: 1, schema: 2 }, null, 2)}\n`);
-}
-
-function atomicWrite(path, text) {
-  const temp = join(dirname(path), `.${basenameSafe(path)}.m9-${process.pid}.tmp`);
-  writeFileSync(temp, text, "utf8");
-  renameSync(temp, path);
-}
-
-function basenameSafe(path) {
-  return path.split(/[\\/]/).pop() ?? "config";
 }
 
 function main() {
@@ -130,9 +114,11 @@ function main() {
       throw new Error("Plugin entrypoints missing after copy");
     }
     if (!opts.skipDeps) {
-      execFileSync("npm", ["ci", "--no-audit", "--no-fund"], {
+      const result = runCli("npm", ["ci", "--no-audit", "--no-fund"], {
         cwd: installDir, stdio: "inherit", timeout: 300000,
       });
+      if (result.error !== undefined) throw result.error;
+      if (result.status !== 0) throw new Error(`npm ci exited with ${result.status}`);
     }
 
     mkdirSync(dirname(configPath), { recursive: true });
@@ -142,18 +128,24 @@ function main() {
 
     const edited = addRegistration(originalConfig, pluginPath);
     if (edited.changed) {
+      // Compare-and-swap: abort if another writer changed the config between
+      // read and write rather than silently overwriting their edit (D8).
+      if (readFileSync(configPath, "utf8") !== originalConfig) {
+        throw new Error("configuration changed during installation; no edit applied");
+      }
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       backupPath = `${configPath}.m9-backup-${stamp}`;
       copyFileSync(configPath, backupPath);
       atomicWrite(configPath, edited.text);
       try {
-        const check = parseConfig(readFileSync(configPath, "utf8"));
-        const paths = registrationEntries(readFileSync(configPath, "utf8")).map((e) => e.path);
+        const written = readFileSync(configPath, "utf8");
+        const check = parseConfig(written);
+        const paths = registrationEntries(written).map((e) => e.path);
         if (!Array.isArray(check.plugins) || paths.filter((p) => p === pluginPath).length !== 1) {
           throw new Error("registration verification failed");
         }
       } catch (error) {
-        if (backupPath !== null) copyFileSync(backupPath, configPath);
+        if (backupPath !== null) atomicWrite(configPath, originalConfig);
         throw error;
       }
     }
@@ -174,7 +166,7 @@ function main() {
     return 0;
   } catch (error) {
     if (backupPath !== null && originalConfig !== null) {
-      try { copyFileSync(backupPath, configPath); } catch { /* best effort */ }
+      try { atomicWrite(configPath, originalConfig); } catch { /* best effort */ }
     }
     if (createdDir) {
       try { rmSync(installDir, { recursive: true, force: true }); } catch { /* best effort */ }

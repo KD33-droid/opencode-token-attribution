@@ -12,6 +12,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolatedEnv, runCli } from "./lib/platform.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FAKE_SERVER = join(REPO, "test/fixtures/fake-model-server.mjs");
@@ -118,22 +119,20 @@ async function scenario(root, name, toolName, pluginRoot, results) {
 
   const server = spawn(process.execPath, [FAKE_SERVER], {
     cwd: workspace,
-    env: { ...process.env, FAKE_MODEL_PORT: String(port), FAKE_TOOL_NAME: toolName },
+    env: isolatedEnv(home, { FAKE_MODEL_PORT: String(port), FAKE_TOOL_NAME: toolName }),
     stdio: ["ignore", "pipe", "ignore"],
   });
   try {
     await waitReady(server);
     const attribution = join(logs, "attribution.jsonl");
     const ledger = join(logs, "ledger.jsonl");
-    const env = {
-      ...process.env,
-      HOME: home,
+    const env = isolatedEnv(home, {
       OPENCODE_CONFIG: config,
       OPENCODE_TOKEN_ATTRIBUTION_CORRELATOR_LOG: join(logs, "correlator.jsonl"),
       OPENCODE_TOKEN_ATTRIBUTION_LEDGER_LOG: ledger,
       OPENCODE_TOKEN_ATTRIBUTION_ATTRIBUTION_LOG: attribution,
-    };
-    const run = spawnSync("opencode", ["run", "--standalone", "--auto", "-m", "fake/tool", "probe"], {
+    });
+    const run = runCli("opencode", ["run", "--standalone", "--auto", "-m", "fake/tool", "probe"], {
       cwd: workspace, env, encoding: "utf8", timeout: 180000,
     });
     results.push({
@@ -172,7 +171,7 @@ async function scenario(root, name, toolName, pluginRoot, results) {
       .filter((needle) => text.includes(needle)).length;
     results.push({ name, status: leaked === 0 ? "PASS" : "FAIL", detail: `privacy_hits=${leaked}` });
   } finally {
-    server.kill("SIGTERM");
+    server.kill();
   }
 }
 

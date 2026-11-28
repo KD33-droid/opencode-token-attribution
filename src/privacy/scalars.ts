@@ -2,8 +2,9 @@
  * Collection-boundary scalar filter.
  *
  * Only identifier/enum-like strings, finite numbers and booleans survive.
- * This is deliberately a duplicate of the observer's redactValue for Phase 3A;
- * reconciliation of the two implementations is deferred to Phase 3B.
+ * This is deliberately a duplicate of the observer's redactValue: the observer
+ * plugin must remain self-contained. Parity is enforced by
+ * test/collect-allowlist.test.ts, not by sharing this module.
  */
 export type SafeScalar = string | number | boolean | null | undefined;
 

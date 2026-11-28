@@ -7,17 +7,17 @@
  * This verifies a clean installation of the CURRENT working tree, including
  * pending source fixes. Exit 0 = all checks passed.
  */
-import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCli } from "./lib/platform.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKIP = new Set([".git", "node_modules", ".smoke", "logs", "tmp"]);
 
 function run(cmd, args, cwd) {
-  return spawnSync(cmd, args, { cwd, encoding: "utf8", timeout: 600000 });
+  return runCli(cmd, args, { cwd, encoding: "utf8", timeout: 600000 });
 }
 
 function main() {

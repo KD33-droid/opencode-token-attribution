@@ -44,4 +44,4 @@ Scope for all agents working in this repository.
 
 ## Current phase
 
-Phase 5 Build: truthful top-level documentation and a read-only snapshot report reader. Baseline: Phase 4C-3 CONDITIONALLY ACCEPTED (implementation complete and verified; independent review waived by configuration, not performed), typecheck PASS, 590/590 tests PASS, 11 credential-free runtime scripts PASS, schema v2, no commits (see `docs/phase-4c-3-report.md`). Reporting UI, dashboards, pricing, tokenization-based estimation, cost figures and telemetry remain out of scope.
+M12 consolidation (stabilization/audit milestone). Current baseline: typecheck PASS, 737/737 tests PASS, 11/11 credential-free runtime scripts PASS, `npm run verify:fresh` 8/8, `npm run smoke` 13/13, schema v2. Local commits exist; nothing has been pushed. See `docs/m12-repository-consolidation-report.md` for the consolidated state. Out of scope: new features, public release, pricing, standalone dashboards/telemetry, and tokenizer-exact billing claims.

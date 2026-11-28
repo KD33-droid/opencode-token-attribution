@@ -4,12 +4,13 @@
  * prompts, tool arguments, results, credentials, raw session/call IDs or log
  * content. Exit 0 = healthy, 1 = at least one failure, 2 = usage error.
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, statSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseConfig, registrationEntries } from "./lib/config-editor.mjs";
+import {
+  configDirFromPaths, defaultInstallDir, execCli, fallbackConfigDir, runCli,
+} from "./lib/platform.mjs";
 
 function args(argv) {
   const out = { config: null, installDir: null, json: false, help: false };
@@ -24,16 +25,9 @@ function args(argv) {
   return out;
 }
 
-function defaultInstallDir() {
-  const base = process.env.XDG_DATA_HOME
-    ? resolve(process.env.XDG_DATA_HOME)
-    : join(homedir(), ".local", "share");
-  return join(base, "opencode-token-attribution");
-}
-
 function opencodePaths() {
   try {
-    const text = execFileSync("opencode", ["debug", "paths"], { encoding: "utf8", timeout: 15000 });
+    const text = execCli("opencode", ["debug", "paths"], { timeout: 15000 });
     const out = {};
     for (const line of text.split("\n")) {
       const match = /^(\w+)\s+(.+)$/.exec(line.trim());
@@ -47,9 +41,7 @@ function opencodePaths() {
 
 function configPath(override, paths) {
   if (override) return override;
-  const dir = paths.config ?? (process.env.XDG_CONFIG_HOME
-    ? resolve(process.env.XDG_CONFIG_HOME, "opencode")
-    : join(homedir(), ".config", "opencode"));
+  const dir = paths.config ?? fallbackConfigDir();
   for (const name of ["opencode.jsonc", "opencode.json", "config.jsonc", "config.json"]) {
     const candidate = join(dir, name);
     if (existsSync(candidate)) return candidate;
@@ -81,12 +73,15 @@ export function runDoctor(opts) {
   const pass = (name, detail) => add(name, "PASS", detail);
   const warn = (name, detail) => add(name, "WARN", detail);
 
-  const major = Number(process.versions.node.split(".")[0]);
-  if (Number.isFinite(major) && major >= 22) pass("node", `major=${major}`);
-  else fail("node", `major=${Number.isFinite(major) ? major : "unknown"} (need >=22)`);
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  // Mirror the installer and package engines: .ts entrypoints need 22.18+.
+  const nodeOk = Number.isFinite(major)
+    && (major > 22 || (major === 22 && Number.isFinite(minor) && minor >= 18));
+  if (nodeOk) pass("node", `${process.versions.node}`);
+  else fail("node", `${process.versions.node} (need >=22.18)`);
 
   try {
-    execFileSync("npm", ["--version"], { stdio: "ignore", timeout: 15000 });
+    runCli("npm", ["--version"], { stdio: "ignore", timeout: 15000 });
     pass("npm", "available");
   } catch {
     fail("npm", "not available");
@@ -94,7 +89,7 @@ export function runDoctor(opts) {
 
   let version = "unavailable";
   try {
-    version = execFileSync("opencode", ["--version"], { encoding: "utf8", timeout: 15000 }).trim();
+    version = execCli("opencode", ["--version"], { timeout: 15000 }).trim();
   } catch { /* reported below */ }
   if (/^opencode\s+v?2\./.test(version)) pass("opencode", version);
   else fail("opencode", `version=${version} (need 2.x)`);
@@ -204,7 +199,16 @@ function main() {
 
 // Run the CLI only when invoked directly; importing runDoctor() in tests must
 // not execute a diagnostic or print anything.
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function sameCommandFile() {
+  if (process.argv[1] === undefined) return false;
+  try {
+    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+}
+
+if (sameCommandFile()) {
   try {
     process.exitCode = main();
   } catch (error) {

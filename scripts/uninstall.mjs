@@ -4,11 +4,12 @@
  * install directory, then removes that directory when it carries our marker.
  * All other configuration entries and files are preserved.
  */
-import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync, renameSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { removeRegistration, registrationEntries, parseConfig } from "./lib/config-editor.mjs";
+import {
+  atomicWrite, configDirFromPaths, defaultInstallDir, execCli, fallbackConfigDir,
+} from "./lib/platform.mjs";
 
 function args(argv) {
   const out = { config: null, installDir: null, keepFiles: false, help: false };
@@ -24,13 +25,15 @@ function args(argv) {
 }
 
 function configDir() {
+  let discovered;
   try {
-    const text = execFileSync("opencode", ["debug", "paths"], { encoding: "utf8", timeout: 15000 });
-    const line = text.split("\n").find((l) => /^config\s/.test(l));
-    if (line !== undefined) return resolve(line.trim().split(/\s+/)[1]);
-  } catch { /* documented fallback below */ }
-  if (process.env.XDG_CONFIG_HOME) return resolve(process.env.XDG_CONFIG_HOME, "opencode");
-  return join(homedir(), ".config", "opencode");
+    discovered = configDirFromPaths(execCli("opencode", ["debug", "paths"], { timeout: 15000 }));
+  } catch {
+    discovered = undefined;
+  }
+  if (discovered !== undefined) return discovered;
+  process.stderr.write("M9: warning: OpenCode config discovery failed; using platform fallback\n");
+  return fallbackConfigDir();
 }
 
 function configPath(override) {
@@ -41,19 +44,6 @@ function configPath(override) {
     if (existsSync(candidate)) return candidate;
   }
   return join(dir, "opencode.jsonc");
-}
-
-function defaultInstallDir() {
-  const base = process.env.XDG_DATA_HOME
-    ? resolve(process.env.XDG_DATA_HOME)
-    : join(homedir(), ".local", "share");
-  return join(base, "opencode-token-attribution");
-}
-
-function atomicWrite(path, text) {
-  const temp = join(dirname(path), `.${path.split(/[\\/]/).pop()}.m9-${process.pid}.tmp`);
-  writeFileSync(temp, text, "utf8");
-  renameSync(temp, path);
 }
 
 function main() {
@@ -76,16 +66,20 @@ function main() {
   const edited = removeRegistration(original, pluginPath);
   let backupPath = null;
   if (edited.changed) {
+    if (readFileSync(path, "utf8") !== original) {
+      throw new Error("configuration changed during uninstall; no edit applied");
+    }
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     backupPath = `${path}.m9-backup-${stamp}`;
     copyFileSync(path, backupPath);
     atomicWrite(path, edited.text);
     try {
-      parseConfig(readFileSync(path, "utf8"));
-      const after = registrationEntries(readFileSync(path, "utf8")).map((entry) => entry.path);
+      const written = readFileSync(path, "utf8");
+      parseConfig(written);
+      const after = registrationEntries(written).map((entry) => entry.path);
       if (after.length !== before.filter((p) => p !== pluginPath).length) throw new Error("verification failed");
     } catch (error) {
-      copyFileSync(backupPath, path);
+      atomicWrite(path, original);
       throw error;
     }
   }

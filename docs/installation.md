@@ -9,10 +9,12 @@ the OpenCode global configuration.
 
 - OpenCode CLI **2.4.1 or 2.4.2** (2.4.2 is the verification target). The V2
   plugin API is required; V1 is not supported.
-- Node.js **>= 22** and npm.
-- A POSIX environment (Linux/macOS). OpenCode itself supports more platforms,
-  but this installer has only been exercised on Linux; do not assume verified
-  Windows support.
+- Node.js **>= 22.18** and npm (the `.ts` entrypoints need built-in type stripping).
+- **Verified host:** Linux. The Node-based installer, uninstaller, doctor,
+  smoke and fresh-tree verification use portable APIs but have **not** been
+  executed on macOS or Windows. The `test/validate-*.sh` runtime suite and its
+  fixtures are Linux-only (bash, GNU `timeout`, absolute fixture paths).
+  See [docs/m11-cross-platform-report.md](m11-cross-platform-report.md).
 - A local clone of this repository. No credentials or network model access are
   required for installation or the smoke test.
 
@@ -26,10 +28,11 @@ npm run install:plugin
 
 The installer:
 
-1. Verifies Node >= 22, npm and OpenCode 2.x.
+1. Verifies Node >= 22.18, npm and OpenCode 2.x.
 2. Copies the source to `$XDG_DATA_HOME/opencode-token-attribution` (default
    `~/.local/share/opencode-token-attribution`).
-3. Runs `npm ci` in that directory.
+3. Runs `npm ci` in that directory (plain `npm ci` includes devDependencies;
+   `@opencode/plugin` is listed there but is required at plugin runtime).
 4. Finds the global config via `opencode debug paths` and adds one absolute
    plugin registration to `plugins`.
 5. Writes a timestamped backup before changing the config.
@@ -51,7 +54,7 @@ will not see either.
 ```sh
 npm run doctor
 npm run smoke          # credential-free, fixture-based
-npm run verify:fresh   # clean-checkout install matrix
+npm run verify:fresh   # source-only clean-copy check (8 gates, Linux)
 npm test
 ```
 
@@ -60,7 +63,7 @@ usage errors. It reports metadata only: versions, paths, registration counts,
 entrypoint presence, log sizes and record-kind counts. It never prints prompts,
 tool arguments, results, credentials or raw session/call IDs.
 
-The global config is only read by the installer/doctor. During development,
+The global config is read by the doctor and written by the installer/uninstaller. During development,
 test with `--config` pointing at an isolated file, or with an isolated `HOME`
 and `OPENCODE_CONFIG` as shown in `docs/quickstart.md`.
 
@@ -107,12 +110,12 @@ place, or `--config` / `--install-dir` for isolated testing.
 
 ## Known limitations
 
-- Node >= 22 is declared but there is no published OS/install matrix; only the
-  local Linux path has been exercised.
+- Node >= 22.18 is required; Linux is verified, macOS/Windows are untested and
+  the bash runtime suite is Linux-only.
 - OpenCode 2.4.2 does not propagate plugin `options` to the TUI plugin; the
   environment overrides for log paths do work.
-- The CLI report does not render footprint fields, although snapshots carry
-  them.
+- The CLI report renders supplementary footprint fields in a labelled section;
+  they are estimates and are never added to native totals.
 - Estimates are byte heuristics, not model tokenizers.
 - No telemetry, credentials or external model calls are used by installation,
   diagnostics or the smoke test.

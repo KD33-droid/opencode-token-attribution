@@ -107,12 +107,47 @@ interface ToolEntry {
   raw: Record<string, unknown>;
 }
 
+interface FootprintEntry {
+  callID: string;
+  name: string;
+  mcp: boolean;
+  tokens: number | undefined;
+  reason: string | undefined;
+}
+
 interface SessionGroup {
   measured: Sum;
   allocated: Sum;
   unallocated: Sum;
   unavailable: number;
   tools: ToolEntry[];
+  footprints: Map<string, FootprintEntry>;
+}
+
+/**
+ * Read an already-persisted footprint estimate. No payload is inspected and no
+ * token count is derived here: the only value used is `combinedTokens`, which
+ * the correlator computed at hook time. Allocation availability never gates
+ * this value.
+ */
+function footprintEntry(rawCall: Record<string, unknown>): FootprintEntry | undefined {
+  const raw = isObject(rawCall.footprint) ? rawCall.footprint : undefined;
+  if (raw === undefined) return undefined;
+  const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
+  const mcp = scalar(identity?.sourceClass).startsWith("mcp_");
+  const estimated = raw.classification === "estimated"
+    && typeof raw.combinedTokens === "number"
+    && Number.isFinite(raw.combinedTokens);
+  const reason = typeof raw.reason === "string" ? scalar(raw.reason, "unavailable") : undefined;
+  return {
+    callID: scalar(rawCall.callID),
+    name: mcp
+      ? scalar(identity?.serverKey, "") || scalar(rawCall.toolName)
+      : scalar(rawCall.toolName),
+    mcp,
+    tokens: estimated ? raw.combinedTokens as number : undefined,
+    reason,
+  };
 }
 
 function toolLine(entry: ToolEntry): string {
@@ -197,6 +232,7 @@ export function formatSnapshot(input: unknown): string {
         unallocated: emptySum(),
         unavailable: 0,
         tools: [],
+        footprints: new Map<string, FootprintEntry>(),
       };
       sessions.set(id, group);
     }
@@ -218,6 +254,14 @@ export function formatSnapshot(input: unknown): string {
     for (const rawCall of arrayOf(raw.toolCalls)) {
       if (!isObject(rawCall)) continue;
       group.tools.push({ callID: scalar(rawCall.callID), stepKey, raw: rawCall });
+      const footprint = footprintEntry(rawCall);
+      if (footprint === undefined || footprint.callID === "unknown") continue;
+      // Duplicates per callID are normal (durable/before/after). Prefer a row
+      // with a usable estimate, exactly as the live /ta-stats view does.
+      const existing = group.footprints.get(footprint.callID);
+      if (existing === undefined || (existing.tokens === undefined && footprint.tokens !== undefined)) {
+        group.footprints.set(footprint.callID, footprint);
+      }
     }
   }
 
@@ -297,6 +341,49 @@ export function formatSnapshot(input: unknown): string {
         `  server ${rollup.server} class ${rollup.sourceClass} calls ${rollup.calls}`
         + ` allocated ${rollup.allocated} tokens (estimated) confidence ${rollup.confidence}`,
       );
+    }
+  }
+
+  // M10 — supplementary tool/MCP footprints. Emitted only when the snapshot
+  // actually carries footprint fields, so older snapshots keep byte-identical
+  // reports. These figures are estimates, never billed native tokens, and are
+  // never added to any total above.
+  if ([...sessions.values()].some((group) => group.footprints.size > 0)) {
+    lines.push("", "TOOL FOOTPRINTS (estimated; supplementary, not native usage or billing)");
+    const renderFootprint = (entry: FootprintEntry): string =>
+      entry.tokens === undefined
+        ? `    ${entry.name} unavailable${entry.reason === undefined ? "" : ` (${entry.reason})`}`
+        : `    ${entry.name} ~${count(entry.tokens)} tokens`;
+    for (const id of [...sessions.keys()].sort(cmp)) {
+      const group = sessions.get(id)!;
+      if (group.footprints.size === 0) continue;
+      lines.push(`Session ${id}:`);
+      // One canonical value per callID, then aggregate by display name exactly
+      // as the live /ta-stats view does. A name with both estimated and
+      // unavailable calls is shown once as estimated; no value is invented.
+      const rollup = new Map<string, FootprintEntry>();
+      for (const entry of group.footprints.values()) {
+        const existing = rollup.get(entry.name);
+        if (existing === undefined) {
+          rollup.set(entry.name, { ...entry });
+        } else if (existing.tokens !== undefined && entry.tokens !== undefined) {
+          existing.tokens += entry.tokens;
+        } else if (existing.tokens === undefined && entry.tokens !== undefined) {
+          existing.tokens = entry.tokens;
+          existing.reason = undefined;
+        }
+      }
+      const entries = [...rollup.values()];
+      const local = entries.filter((entry) => !entry.mcp).sort((a, b) => cmp(a.name, b.name));
+      const mcp = entries.filter((entry) => entry.mcp).sort((a, b) => cmp(a.name, b.name));
+      if (local.length > 0) {
+        lines.push("  Local tools");
+        lines.push(...local.map(renderFootprint));
+      }
+      if (mcp.length > 0) {
+        lines.push("  MCP");
+        lines.push(...mcp.map(renderFootprint));
+      }
     }
   }
 

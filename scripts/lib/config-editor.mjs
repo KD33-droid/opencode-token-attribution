@@ -46,7 +46,44 @@ export function stripJsonc(text) {
     out += ch;
     i += 1;
   }
-  return out.replace(/,\s*([}\]])/g, "$1");
+  // Remove trailing commas only outside strings/comments. A blind regex would
+  // corrupt string values such as "weird,}" (M11 portability audit D5).
+  let cleaned = "";
+  let index = 0;
+  let inCleanString = false;
+  let cleanQuote = "";
+  while (index < out.length) {
+    const ch = out[index];
+    if (inCleanString) {
+      cleaned += ch;
+      if (ch === "\\") {
+        cleaned += out[index + 1] ?? "";
+        index += 2;
+        continue;
+      }
+      if (ch === cleanQuote) inCleanString = false;
+      index += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      inCleanString = true;
+      cleanQuote = ch;
+      cleaned += ch;
+      index += 1;
+      continue;
+    }
+    if (ch === ",") {
+      let look = index + 1;
+      while (look < out.length && /\s/.test(out[look])) look += 1;
+      if (out[look] === "}" || out[look] === "]") {
+        index += 1;
+        continue;
+      }
+    }
+    cleaned += ch;
+    index += 1;
+  }
+  return cleaned;
 }
 
 export function parseConfig(text) {
