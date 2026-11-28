@@ -244,8 +244,12 @@ test("M13-A1/D5/D6: internal ops doc untracked and active docs consistent", () =
   // Git-index assertions only apply in the real checkout; a fresh source copy
   // deliberately excludes .git and must still pass the suite.
   if (existsCheck(join(REPO, ".git"))) {
-    const status = spawnSync("git", ["status", "--porcelain"], { cwd: REPO, encoding: "utf8" });
-    assert.match(status.stdout, /D  docs\/github-push-authentication-diagnosis\.md/);
+    // After the deletion is committed, the path must simply be absent from
+    // the index (it may have been staged or committed at different times).
+    const tracked = spawnSync("git", ["ls-files", "--error-unmatch", "docs/github-push-authentication-diagnosis.md"], {
+      cwd: REPO, encoding: "utf8",
+    });
+    assert.notEqual(tracked.status, 0);
     const ignored = spawnSync("git", ["check-ignore", "docs/github-push-authentication-diagnosis.md"], {
       cwd: REPO, encoding: "utf8",
     });
