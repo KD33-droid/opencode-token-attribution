@@ -8,6 +8,8 @@ export { normalize, resolveMcpIdentity } from "./resolver.ts";
 export { rollupMcp } from "./resolver.ts";
 /** Phase 3E Gate 0 — session-scoped MCP rollup (preferred rollup entry point). */
 export { rollupMcpScoped } from "./rollup-scoped.ts";
+/** M8.2 — MCP-only payload normalization for footprint estimation. */
+export { normalizeMcpPayload } from "./payload-normalizer.ts";
 export type { ScopedRollupInput } from "./rollup-scoped.ts";
 /** Phase 3E Gate 0 — lazy registry snapshot helper. */
 export { createRegistrySnapshot } from "./registry.ts";
