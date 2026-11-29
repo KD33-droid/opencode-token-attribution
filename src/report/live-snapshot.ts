@@ -183,10 +183,17 @@ function liveTools(records: readonly unknown[], sessionID: string): LiveTool[] {
     const call = toolLike(raw);
     if (call !== undefined) calls.push(call);
   }
-  // Multiple records per callID are normal (before/after/durable). Prefer
-  // completed footprints (arg+result) over argument-only BEFORE_ONLY ones;
-  // never let a later record without a footprint erase a valid completed one.
-  return (reconcileCrossChannelCalls(calls) as LiveTool[]).map((call) => {
+  // Emitted rows are full state snapshots, so one native call produces several
+  // rows per (sessionID, assistantMessageID, callID). Cross-channel
+  // reconciliation expects one canonical record per native triple; feeding it
+  // raw multiplicity makes its "exactly one anchor/hook" guard skip entirely.
+  // Collapse to the last-emitted (most complete) row per native key first.
+  // This keeps genuinely distinct channels separate for the reconciler.
+  const canonical = new Map<string, LiveTool>();
+  for (const call of calls) canonical.set(call.key, call);
+  // Prefer completed footprints (arg+result) over argument-only BEFORE_ONLY
+  // ones; never let a later row without a footprint erase a valid one.
+  return (reconcileCrossChannelCalls([...canonical.values()]) as LiveTool[]).map((call) => {
     const best = footprints.get(call.callID);
     if (best === undefined) return call;
     const currentCombined = typeof call.footprint?.combinedTokens === "number"
