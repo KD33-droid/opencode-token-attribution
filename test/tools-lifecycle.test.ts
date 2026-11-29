@@ -101,6 +101,19 @@ test("2: non-zero exit compatibility stays lifecycle-completed with unknown sema
   }
 });
 
+test("2b: executed:false on a completed call does not assert a failure", () => {
+  const c = createToolCorrelator();
+  c.ingestHook(before());
+  const [called] = c.ingestEvent(ev("session.tool.called", { executed: false }, { seq: 1 }));
+  assert.ok(called.evidence.includes("durable.called.executed_false"));
+  assert.equal(called.lifecycle, "RUNNING");
+  const [done] = c.ingestHook(after({ status: "completed", ordinal: 2 }));
+  assert.equal(done.lifecycle, "COMPLETED_LIFECYCLE");
+  assert.equal(done.semanticOutcome, "lifecycle_completed_unknown");
+  assert.ok(!JSON.stringify(done).includes("hook_error"));
+  assert.ok(!JSON.stringify(done).includes("durable_failed"));
+});
+
 test("3: before-only plus durable failure is UNKNOWN_TOOL_FAILED", () => {
   const c = createToolCorrelator();
   c.ingestHook(before());

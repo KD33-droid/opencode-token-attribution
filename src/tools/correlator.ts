@@ -847,7 +847,9 @@ export function createToolCorrelator(options: ToolCorrelatorOptions = {}): ToolC
         break;
       }
       case "session.tool.called": {
-        addEvidence(call, data.executed === false ? "durable.called.not_executed" : "durable.called");
+        // `executed:false` is observed on successful calls too; this is a
+        // neutral projection fact, not a failure signal.
+        addEvidence(call, data.executed === false ? "durable.called.executed_false" : "durable.called");
         applyDurableName(call, data);
         call.durableCalled = true;
         break;

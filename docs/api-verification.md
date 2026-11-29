@@ -63,6 +63,7 @@ the real built-in tool, and fires hooks. The fixture does **not** invoke plugin 
 | `capabilities.tools: true` enables tool-call parsing | real `shell` tool invocation observed with the fixture model |
 | Invalid tool name = before-only failure | `tool.before` + `session.tool.failed`, **no `tool.after`** |
 | Non-zero shell exit is not a hook-level error | `execute.after` reported `status:"completed"` and `session.tool.success` |
+| No content-free exit-code signal is exposed to the correlator | Only `status` and `executed` are allowlisted; `executed:false` also occurs on successful calls, so it cannot classify failure. Non-zero exit remains `COMPLETED_LIFECYCLE` with `lifecycle_completed_unknown` by design. |
 
 Resolved reviewer objection: the deprecated singular `provider` key uses `api/npm/options`;
 the V2 `providers` key uses `package/settings/models[].capabilities`. The latter is what
