@@ -22,8 +22,9 @@ Prompt 2 — 8,320 tokens
 ```
 
 - Token usage per prompt: a derived total from native usage buckets.
-- Token usage per tool: estimated allocation, marked with `~`.
-- Token usage per MCP: estimated allocation, marked with `~`, shown separately.
+- Token usage per tool: a supplementary estimate marked with `~` and labelled
+  as either a byte-proxy footprint or an estimated allocation share.
+- Token usage per MCP: the same labelled estimate, shown separately.
 
 The dialog deliberately contains no session IDs, schema/version text, status
 codes, accounting equations, diagnostics, limitations, cost, or run-wide
@@ -54,8 +55,9 @@ prompt is available; it does not present partial data as final.
 | Value | Classification |
 |---|---|
 | Prompt total | Derived sum of native input, output, reasoning and cache buckets; shown as a plain count |
-| Tool allocation | Estimated share of measured output; shown with `~` |
-| MCP allocation | Estimated share of measured output; shown with `~`, never added to prompt totals |
+| Tool allocation | Estimated share of measured output; shown in CLI report and as `~… (allocation share)` in `/ta-stats` |
+| MCP allocation | Estimated share of measured output; never added to prompt totals |
+| Tool/MCP footprint | Independent byte-proxy estimate; shown as `~… (footprint)` in `/ta-stats` and as a separate CLI field; never billed or added to native totals |
 | Unavailable usage | Omitted from the compact view; retained as a first-class value in the snapshot |
 
 No per-tool or per-MCP number is presented as measured model output. MCP

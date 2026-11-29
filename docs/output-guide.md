@@ -175,9 +175,12 @@ Prompt 1 — 12,450 tokens
 - Prompt totals are derived sums of the native input, output, reasoning and
   cache buckets, shown only when all buckets are available; otherwise the
   prompt is marked `token usage unavailable`.
-- Tool and MCP values are estimated allocations from the measured output
-  bucket and are marked with `~`. MCP values come from per-call MCP identities,
-  not run-wide rollups, and are never added to prompt totals.
+- Tool and MCP values are supplementary estimates marked with `~` and labelled
+  with their basis: `footprint` (byte-proxy argument/result estimate) or
+  `allocation share` (estimated share of measured output). MCP values come from
+  per-call MCP identities, not run-wide rollups, and are never added to prompt
+  totals. The CLI report prints both the allocation share and, when available,
+  the footprint as separate fields; neither is measured or billed usage.
 - Unavailable tool rows are omitted; no reason codes, diagnostics, conservation
   equations, status codes, session IDs, cost, limitations or run-wide figures
   are displayed.

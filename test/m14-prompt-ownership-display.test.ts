@@ -53,7 +53,7 @@ test("M14-C1: steps sharing a prompt render as one prompt with merged usage", ()
   });
   const text = report(first, second);
   assert.match(text, /Prompt 1 — 300 tokens/);
-  assert.match(text, /Tools: read ~20 · shell ~10/);
+  assert.match(text, /Tools: read ~20 \(footprint\) · shell ~10 \(footprint\)/);
   assert.equal((text.match(/Prompt \d+ —/g) ?? []).length, 1);
 });
 

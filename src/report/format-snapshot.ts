@@ -117,6 +117,14 @@ interface SessionGroup {
   tools: ToolEntry[];
 }
 
+/** Finite supplementary footprint value, or undefined when not displayable. */
+function footprintTokensOf(raw: Record<string, unknown>): number | undefined {
+  const footprint = isObject(raw.footprint) ? raw.footprint : undefined;
+  if (footprint?.classification !== "estimated") return undefined;
+  const tokens = footprint.combinedTokens;
+  return typeof tokens === "number" && Number.isFinite(tokens) ? tokens : undefined;
+}
+
 function toolLine(entry: ToolEntry): string {
   const raw = entry.raw;
   const identity = isObject(raw.identity) ? raw.identity : undefined;
@@ -130,9 +138,11 @@ function toolLine(entry: ToolEntry): string {
     : "unavailable";
   const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
   const allocated = figure(row === undefined ? undefined : row.allocated);
+  const footprint = footprintTokensOf(raw);
   return `  tool ${entry.callID} (${scalar(raw.toolName)}) lifecycle ${scalar(raw.lifecycle)}`
     + ` outcome ${scalar(raw.semanticOutcome)} MCP ${identity === undefined ? UNKNOWN : scalar(identity.sourceClass)}`
-    + ` allocation ${label} ${allocated} tokens`;
+    + ` allocation ${label} ${allocated} tokens (allocation share)`
+    + (footprint === undefined ? "" : ` footprint estimated ${count(footprint)} tokens (byte-proxy footprint)`);
 }
 
 /**
@@ -297,7 +307,7 @@ export function formatSnapshot(input: unknown): string {
     for (const rollup of rollups) {
       lines.push(
         `  server ${rollup.server} class ${rollup.sourceClass} calls ${rollup.calls}`
-        + ` allocated ${rollup.allocated} tokens (estimated) confidence ${rollup.confidence}`,
+        + ` allocated ${rollup.allocated} tokens (estimated allocation share) confidence ${rollup.confidence}`,
       );
     }
   }
@@ -396,6 +406,8 @@ function deltaText(current: number, previous: number | undefined): string {
 interface UsageEntry {
   name: string;
   tokens: number;
+  /** Which supplementary estimate produced the number. */
+  basis: "footprint" | "allocation share";
 }
 
 /**
@@ -404,7 +416,7 @@ interface UsageEntry {
  * are identified by their allowlisted source class, never by run-wide rollups.
  */
 function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry[] {
-  const entries = new Map<string, number>();
+  const entries = new Map<string, UsageEntry>();
   const seenCalls = new Set<string>();
   for (const rawCall of arrayOf(step.toolCalls)) {
     if (!isObject(rawCall)) continue;
@@ -415,13 +427,9 @@ function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry
     const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
     if ((allocation?.classification ?? row?.allocationClass) !== "estimated") continue;
     // Prefer the supplementary token-footprint estimate when present; older
-    // records keep the established estimated-allocation-share display.
-    const footprint = isObject(rawCall.footprint) ? rawCall.footprint : undefined;
-    const footprintTokens = footprint?.classification === "estimated"
-      && typeof footprint.combinedTokens === "number"
-      && Number.isFinite(footprint.combinedTokens)
-      ? footprint.combinedTokens
-      : undefined;
+    // records keep the estimated-allocation-share display. The basis is carried
+    // into the rendered label so the two quantities are never conflated.
+    const footprintTokens = footprintTokensOf(rawCall);
     const allocationTokens = row === undefined ? undefined : row.allocated;
     const tokens = footprintTokens ?? allocationTokens;
     if (typeof tokens !== "number" || !Number.isFinite(tokens)) continue;
@@ -431,17 +439,24 @@ function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry
     const name = mcp
       ? scalar(identity?.serverKey, "") || scalar(rawCall.toolName)
       : scalar(rawCall.toolName);
-    entries.set(name, (entries.get(name) ?? 0) + tokens);
+    const basis: UsageEntry["basis"] = footprintTokens !== undefined ? "footprint" : "allocation share";
+    const previous = entries.get(name);
+    if (previous === undefined) entries.set(name, { name, tokens, basis });
+    else {
+      entries.set(name, {
+        name,
+        tokens: previous.tokens + tokens,
+        basis: previous.basis === "footprint" || basis === "footprint" ? "footprint" : "allocation share",
+      });
+    }
   }
-  return [...entries.entries()]
-    .map(([name, tokens]) => ({ name, tokens }))
-    .sort((a, b) => cmp(a.name, b.name));
+  return [...entries.values()].sort((a, b) => cmp(a.name, b.name));
 }
 
 function renderUsage(entries: UsageEntry[]): string {
   return entries.length === 0
     ? "None"
-    : entries.map((entry) => `${entry.name} ~${count(entry.tokens)}`).join(" · ");
+    : entries.map((entry) => `${entry.name} ~${count(entry.tokens)} (${entry.basis})`).join(" · ");
 }
 
 interface StatsStep extends PromptGroupInput {
@@ -457,15 +472,22 @@ function isUnattributedStep(step: Record<string, unknown>): boolean {
 
 /** Merge per-step estimated usage without changing what any single step reports. */
 function mergedUsage(steps: readonly StatsStep[], mcp: boolean): UsageEntry[] {
-  const entries = new Map<string, number>();
+  const entries = new Map<string, UsageEntry>();
   for (const step of steps) {
     for (const entry of estimatedUsage(step.raw, mcp)) {
-      entries.set(entry.name, (entries.get(entry.name) ?? 0) + entry.tokens);
+      const previous = entries.get(entry.name);
+      if (previous === undefined) {
+        entries.set(entry.name, { ...entry });
+      } else {
+        entries.set(entry.name, {
+          name: entry.name,
+          tokens: previous.tokens + entry.tokens,
+          basis: previous.basis === "footprint" || entry.basis === "footprint" ? "footprint" : "allocation share",
+        });
+      }
     }
   }
-  return [...entries.entries()]
-    .map(([name, tokens]) => ({ name, tokens }))
-    .sort((a, b) => cmp(a.name, b.name));
+  return [...entries.values()].sort((a, b) => cmp(a.name, b.name));
 }
 
 /** Sum native input across a prompt group; a single unknown makes the group unknown. */
