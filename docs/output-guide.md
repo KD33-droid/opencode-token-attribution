@@ -168,8 +168,8 @@ It opens a compact dialog containing only per-prompt token usage:
 Token Usage
 
 Prompt 1 — 12,450 tokens
-  Tools: Read ~820 · Grep ~240
-  MCP: context7 ~1,120
+  Tools: Read ~820 (allocation share) · Grep ~240 (allocation share)
+  MCP: context7 ~1,120 (allocation share)
 ```
 
 - Prompt totals are derived sums of the native input, output, reasoning and
@@ -187,8 +187,9 @@ Prompt 1 — 12,450 tokens
 - The full accounting report, including classification labels, finality
   reasons and diagnostics, remains in `npm run report`.
 
-Because snapshots are written only at cleanup, `/ta-stats` during an
-in-progress run cannot show live current-session usage.
+Finalized snapshots are written only at cleanup, but `/ta-stats` can build a
+live view from the current session's ledger/attribution records before cleanup.
+A finalized snapshot is used only when no live steps exist.
 
 ## Limitations
 

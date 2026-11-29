@@ -14,8 +14,8 @@ This is an alpha for evaluation, not a production-ready package. It is
 Token Usage
 
 Prompt 1 — 12,450 tokens
-  Tools: Read ~820 · Grep ~240
-  MCP: context7 ~1,120
+  Tools: Read ~820 (allocation share) · Grep ~240 (allocation share)
+  MCP: context7 ~1,120 (allocation share)
 Prompt 2 — 8,320 tokens
   Tools: Bash ~560
   MCP: None
@@ -29,8 +29,9 @@ Prompt 2 — 8,320 tokens
 The dialog deliberately contains no session IDs, schema/version text, status
 codes, accounting equations, diagnostics, limitations, cost, or run-wide
 totals. The detailed report remains available through the CLI (`npm run report`).
-Before a session reaches plugin cleanup, `/ta-stats` reports that no completed
-prompt is available; it does not present partial data as final.
+`/ta-stats` builds a live view from the current session's recorded activity before
+cleanup and falls back to a finalized snapshot only when no live steps exist; it
+never presents partial data as final.
 
 ## What it does
 
@@ -110,7 +111,7 @@ Set the same attribution-log override for both the TUI command and the CLI.
 Read the latest valid snapshot with:
 
 ```sh
-npm run report -- "${OPENCODE_TOKEN_ATTRIBUTION_ATTRIBUTION_LOG:-.smoke/attribution.jsonl}"
+npm run report -- "${OPENCODE_TOKEN_ATTRIBUTION_ATTRIBUTION_LOG:-.smoke/attribution.jsonl}" [sessionID]
 ```
 
 The CLI prints the full accounting report; `/ta-stats` intentionally shows
@@ -129,8 +130,9 @@ JSONL as project data and scan it before sharing.
 - Estimated tool/MCP shares are byte-proxy estimates, never measured tokens.
 - Native input, reasoning and cache buckets are reported as a derived total,
   not attributed to tools; cost is not shown in the TUI.
-- Snapshots appear only at cleanup; there is no live in-progress usage, per-run
-  ID, or timeline reconstruction.
+- Finalized snapshots are written at cleanup; `/ta-stats` can show live usage
+  from active-session records before cleanup. There is no per-run ID or
+  timeline reconstruction.
 - MCP rollups are run-wide and non-additive; per-prompt MCP values come from
   per-call MCP identities.
 - Real-provider end-to-end validation remains a pilot-entry condition;
@@ -145,7 +147,7 @@ JSONL as project data and scan it before sharing.
 ## Verification status
 
 - `npm run typecheck`: PASS
-- `npm test`: 645/645 PASS
+- `npm test`: 748/748 PASS
 - Credential-free runtime scripts: 11/11 PASS
 - OpenCode 2.4.2 compatibility: VERIFIED COMPATIBLE WITH LIMITATIONS
 - Real-workload validation: PASSED WITH LIMITATIONS

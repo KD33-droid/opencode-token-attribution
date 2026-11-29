@@ -77,9 +77,10 @@ export function selectLatestSnapshot(text: string): SnapshotLike | undefined {
 }
 
 /**
- * Session-scoped sibling of `selectLatestSnapshot`. Prefer the latest snapshot
- * that contains estimated attribution for `sessionID`, then the latest snapshot
- * that mentions the session at all, then the existing global last-wins result.
+ * Session-scoped sibling of `selectLatestSnapshot`. Prefer the latest FINAL
+ * snapshot with estimated attribution for `sessionID`, then any estimated
+ * snapshot, then any snapshot mentioning the session, then the existing global
+ * last-wins result.
  * No data is merged or synthesized; the no-argument selector is unchanged so
  * the CLI report keeps its established contract.
  */
@@ -87,6 +88,7 @@ export function selectLatestSnapshotForSession(
   text: string,
   sessionID: string,
 ): SnapshotLike | undefined {
+  let lastFinalWithEstimatedRows: SnapshotLike | undefined;
   let lastWithEstimatedRows: SnapshotLike | undefined;
   let lastWithSession: SnapshotLike | undefined;
   let lastGlobal: SnapshotLike | undefined;
@@ -107,7 +109,10 @@ export function selectLatestSnapshotForSession(
     lastGlobal = record;
     if (!snapshotHasSessionData(record, sessionID)) continue;
     lastWithSession = record;
-    if (snapshotHasEstimatedRows(record)) lastWithEstimatedRows = record;
+    if (snapshotHasEstimatedRows(record)) {
+      lastWithEstimatedRows = record;
+      if (record.status === "final") lastFinalWithEstimatedRows = record;
+    }
   }
-  return lastWithEstimatedRows ?? lastWithSession ?? lastGlobal;
+  return lastFinalWithEstimatedRows ?? lastWithEstimatedRows ?? lastWithSession ?? lastGlobal;
 }

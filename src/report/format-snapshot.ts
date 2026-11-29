@@ -141,7 +141,7 @@ function toolLine(entry: ToolEntry): string {
   const footprint = footprintTokensOf(raw);
   return `  tool ${entry.callID} (${scalar(raw.toolName)}) lifecycle ${scalar(raw.lifecycle)}`
     + ` outcome ${scalar(raw.semanticOutcome)} MCP ${identity === undefined ? UNKNOWN : scalar(identity.sourceClass)}`
-    + ` allocation ${label} ${allocated} tokens (allocation share)`
+    + ` allocation ${label} ${allocated} tokens${label === "estimated" ? " (allocation share)" : ""}`
     + (footprint === undefined ? "" : ` footprint estimated ${count(footprint)} tokens (byte-proxy footprint)`);
 }
 
@@ -191,6 +191,8 @@ export function formatSnapshot(input: unknown): string {
     "CLASSIFICATION",
     "- measured: step output bucket only",
     "- estimated: tool/MCP allocation from byte proxy; never measured",
+    "- allocation share: estimated share of measured output (CLI field)",
+    "- byte-proxy footprint: supplementary argument/result estimate; not billed usage",
     "- unavailable: quarantined or unallocatable; no fabricated value",
     "- unallocated: output not assigned to any eligible tool target",
     "",
@@ -425,12 +427,11 @@ function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry
     seenCalls.add(callID);
     const allocation = isObject(rawCall.allocation) ? rawCall.allocation : undefined;
     const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
-    if ((allocation?.classification ?? row?.allocationClass) !== "estimated") continue;
-    // Prefer the supplementary token-footprint estimate when present; older
-    // records keep the estimated-allocation-share display. The basis is carried
-    // into the rendered label so the two quantities are never conflated.
+    // A valid footprint is independent of the allocation bucket: it must not
+    // disappear merely because allocation is unavailable.
     const footprintTokens = footprintTokensOf(rawCall);
-    const allocationTokens = row === undefined ? undefined : row.allocated;
+    const allocationEstimated = (allocation?.classification ?? row?.allocationClass) === "estimated";
+    const allocationTokens = allocationEstimated && row !== undefined ? row.allocated : undefined;
     const tokens = footprintTokens ?? allocationTokens;
     if (typeof tokens !== "number" || !Number.isFinite(tokens)) continue;
     const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
@@ -440,17 +441,15 @@ function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry
       ? scalar(identity?.serverKey, "") || scalar(rawCall.toolName)
       : scalar(rawCall.toolName);
     const basis: UsageEntry["basis"] = footprintTokens !== undefined ? "footprint" : "allocation share";
-    const previous = entries.get(name);
-    if (previous === undefined) entries.set(name, { name, tokens, basis });
-    else {
-      entries.set(name, {
-        name,
-        tokens: previous.tokens + tokens,
-        basis: previous.basis === "footprint" || basis === "footprint" ? "footprint" : "allocation share",
-      });
-    }
+    // Never merge different bases under one label: sum each basis separately
+    // so `~N (footprint)` never includes an allocation-share contribution.
+    const key = `${name}\u0000${basis}`;
+    const previous = entries.get(key);
+    entries.set(key, previous === undefined
+      ? { name, tokens, basis }
+      : { ...previous, tokens: previous.tokens + tokens });
   }
-  return [...entries.values()].sort((a, b) => cmp(a.name, b.name));
+  return [...entries.values()].sort((a, b) => cmp(a.name, b.name) || cmp(a.basis, b.basis));
 }
 
 function renderUsage(entries: UsageEntry[]): string {
@@ -475,19 +474,14 @@ function mergedUsage(steps: readonly StatsStep[], mcp: boolean): UsageEntry[] {
   const entries = new Map<string, UsageEntry>();
   for (const step of steps) {
     for (const entry of estimatedUsage(step.raw, mcp)) {
-      const previous = entries.get(entry.name);
-      if (previous === undefined) {
-        entries.set(entry.name, { ...entry });
-      } else {
-        entries.set(entry.name, {
-          name: entry.name,
-          tokens: previous.tokens + entry.tokens,
-          basis: previous.basis === "footprint" || entry.basis === "footprint" ? "footprint" : "allocation share",
-        });
-      }
+      const key = `${entry.name}\u0000${entry.basis}`;
+      const previous = entries.get(key);
+      entries.set(key, previous === undefined
+        ? { ...entry }
+        : { ...previous, tokens: previous.tokens + entry.tokens });
     }
   }
-  return [...entries.values()].sort((a, b) => cmp(a.name, b.name));
+  return [...entries.values()].sort((a, b) => cmp(a.name, b.name) || cmp(a.basis, b.basis));
 }
 
 /** Sum native input across a prompt group; a single unknown makes the group unknown. */
@@ -517,7 +511,11 @@ export function formatStats(snapshot: unknown, currentSessionID: string): string
   const steps = arrayOf(snapshot.measuredSteps)
     .filter(isObject)
     .filter((step) => scalar(step.sessionID, "") === session)
-    .sort((a, b) => cmp(scalar(a.stepKey), scalar(b.stepKey)));
+    .sort((a, b) => {
+      const atA = typeof a.at === "number" && Number.isFinite(a.at) ? a.at : 0;
+      const atB = typeof b.at === "number" && Number.isFinite(b.at) ? b.at : 0;
+      return atA - atB || cmp(scalar(a.stepKey), scalar(b.stepKey));
+    });
   if (steps.length === 0) return [...heading, "No completed prompts for this session yet."].join("\n");
 
   const groupInputs: StatsStep[] = steps.map((step) => ({

@@ -109,6 +109,15 @@ test("M14-A4: a later tool-less incomplete snapshot does not shadow an earlier f
   assert.match(text, /Tools: semgrep_scan ~/);
 });
 
+test("M14-A4b: a later estimated incomplete snapshot does not shadow an earlier final one", () => {
+  const raw = jsonl(
+    snapshot(X, "final", { tokens: 100, allocation: "estimated" }),
+    snapshot(X, "incomplete", { tokens: 100, allocation: "estimated" }),
+  );
+  const selected = selectLatestSnapshotForSession(raw, X) as { status: string };
+  assert.equal(selected.status, "final");
+});
+
 test("M14-A5: CLI default stays last-wins; optional session argument selects invoker data", () => {
   const root = mkdtempSync(join(tmpdir(), "opencode-m14-cli-"));
   try {

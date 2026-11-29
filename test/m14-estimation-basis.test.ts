@@ -73,5 +73,35 @@ test("M14-E4: unavailable allocation is never turned into a fabricated tilde val
   const snap = snapshot(false, true);
   assert.match(formatSnapshot(snap), /allocation unavailable/);
   assert.match(formatSnapshot(snap), /footprint estimated 25 tokens \(byte-proxy footprint\)/);
-  assert.match(formatStats(snap, SESSION), /Tools: None/);
+  assert.match(formatStats(snap, SESSION), /Tools: shell ~25 \(footprint\)/);
+});
+
+test("M14-E5: mixed bases are never summed under one label", () => {
+  const shared = {
+    callID: "call_mixed",
+    sessionID: SESSION,
+    assistantMessageID: "msg_1",
+    stepKey: "step_1",
+    toolName: "shell",
+    lifecycle: "COMPLETED_LIFECYCLE",
+    semanticOutcome: "lifecycle_completed_unknown",
+    identity: { sourceClass: "native", serverKey: null },
+    corrections: 0,
+  };
+  const shareCall = {
+    ...shared,
+    callID: "call_share",
+    allocation: { classification: "estimated", row: { allocated: 20, allocationClass: "estimated" } },
+  };
+  const footprintCall = {
+    ...shared,
+    callID: "call_footprint",
+    allocation: { classification: "estimated", row: { allocated: 20, allocationClass: "estimated" } },
+    footprint: { method: "fallback_bytes_over_4_v1", classification: "estimated", combinedTokens: 25 },
+  };
+  const snap = snapshot();
+  (snap.measuredSteps as Array<Record<string, unknown>>)[0].toolCalls = [shareCall, footprintCall];
+  const text = formatStats(snap, SESSION);
+  assert.match(text, /Tools: shell ~20 \(allocation share\) · shell ~25 \(footprint\)/);
+  assert.doesNotMatch(text, /shell ~45/);
 });
