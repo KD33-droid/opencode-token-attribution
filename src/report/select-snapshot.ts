@@ -12,6 +12,34 @@ export type SnapshotLike = Record<string, unknown> & {
   status?: unknown;
 };
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function arrayOf(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/** True when a snapshot has displayable attribution for one session. */
+function snapshotHasSessionData(record: SnapshotLike, sessionID: string): boolean {
+  return arrayOf(record.measuredSteps).some((raw) =>
+    isObject(raw) && raw.sessionID === sessionID);
+}
+
+/** True when a session-bearing snapshot also carries estimated tool/MCP rows. */
+function snapshotHasEstimatedRows(record: SnapshotLike): boolean {
+  const hasEstimatedTool = arrayOf(record.measuredSteps).some((step) =>
+    isObject(step) && arrayOf(step.toolCalls).some((raw) => {
+      if (!isObject(raw)) return false;
+      const allocation = isObject(raw.allocation) ? raw.allocation : undefined;
+      const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
+      return allocation?.classification === "estimated" || row?.allocationClass === "estimated";
+    }));
+  if (hasEstimatedTool) return true;
+  return arrayOf(record.mcpRollups).some((raw) =>
+    isObject(raw) && typeof raw.allocated === "number" && Number.isFinite(raw.allocated));
+}
+
 /** True if the text contains at least one parseable JSON object record. */
 export function sawJsonRecord(text: string): boolean {
   for (const line of text.split("\n")) {
@@ -46,4 +74,40 @@ export function selectLatestSnapshot(text: string): SnapshotLike | undefined {
     if (isSnapshot) selected = record; // last valid snapshot wins
   }
   return selected;
+}
+
+/**
+ * Session-scoped sibling of `selectLatestSnapshot`. Prefer the latest snapshot
+ * that contains estimated attribution for `sessionID`, then the latest snapshot
+ * that mentions the session at all, then the existing global last-wins result.
+ * No data is merged or synthesized; the no-argument selector is unchanged so
+ * the CLI report keeps its established contract.
+ */
+export function selectLatestSnapshotForSession(
+  text: string,
+  sessionID: string,
+): SnapshotLike | undefined {
+  let lastWithEstimatedRows: SnapshotLike | undefined;
+  let lastWithSession: SnapshotLike | undefined;
+  let lastGlobal: SnapshotLike | undefined;
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+    const record = parsed as SnapshotLike;
+    const isSnapshot = record.kind === "attribution_snapshot"
+      || (typeof record.schemaVersion === "number" && typeof record.status === "string");
+    if (!isSnapshot) continue;
+    lastGlobal = record;
+    if (!snapshotHasSessionData(record, sessionID)) continue;
+    lastWithSession = record;
+    if (snapshotHasEstimatedRows(record)) lastWithEstimatedRows = record;
+  }
+  return lastWithEstimatedRows ?? lastWithSession ?? lastGlobal;
 }
