@@ -10,6 +10,16 @@ import { measureWeight } from "../allocation/index.ts";
 export const FOOTPRINT_METHOD = "fallback_bytes_over_4_v1";
 export const BYTES_PER_TOKEN = 4;
 
+/**
+ * Correlation key for transient footprint parts. A bare callID is not unique
+ * across sessions in a long-lived plugin process; (sessionID, callID) matches
+ * the cross-channel group key while still allowing hook facts to be promoted
+ * onto a durable record whose assistantMessageID differs.
+ */
+export function footprintKey(sessionID: string | null | undefined, callID: string): string {
+  return `${sessionID ?? ""}\u0000${callID}`;
+}
+
 export type FootprintReason =
   | "argument_missing"
   | "result_missing"

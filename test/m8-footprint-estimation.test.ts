@@ -190,6 +190,6 @@ test("EST-13: finalization carries footprint onto snapshot tool rows", () => {
     new URL("../plugins/token-attribution-correlator/index.ts", import.meta.url),
     "utf8",
   );
-  assert.match(source, /footprintFor\(call\.callID\)/);
+  assert.match(source, /footprintFor\(call\.sessionID, call\.callID\)/);
   assert.match(source, /call\.footprint !== undefined \? \{ footprint: call\.footprint \}/);
 });
