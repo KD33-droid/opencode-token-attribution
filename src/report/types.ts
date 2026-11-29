@@ -54,6 +54,12 @@ export interface StepAttributionRecord {
   stepKey: string;
   sessionID: string;
   assistantMessageID: string;
+  /** Canonical user-prompt identity when verified; absent means unavailable. */
+  promptKey?: string | null;
+  /** Binding confidence attached by the correlator, when the snapshot carries it. */
+  promptConfidence?: "high" | "medium" | "low";
+  /** Closed binding-basis code attached by the correlator, when available. */
+  promptBasis?: string;
   /** Measured source bucket; never overwritten by allocation. */
   measuredOutput: number;
   allocation: AllocationResult;

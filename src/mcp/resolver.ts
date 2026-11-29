@@ -301,7 +301,9 @@ export function resolveMcpIdentity(call: McpCallContext, options: McpResolverOpt
   const normalizedFull = toolName === null ? null : normalize(toolName);
 
   // Structural invocation context wins over name-based classification.
-  if (call.codemode === true) {
+  // A verified nested Code Mode call (codemodeConfirmed + trusted namespace)
+  // is eligible for MCP resolution below instead of being left unresolved.
+  if (call.codemode === true && !(call.codemodeConfirmed === true && call.namespaceRaw !== undefined && call.namespaceRaw !== null)) {
     return nonMcpIdentity(
       "nested",
       normalizedFull,

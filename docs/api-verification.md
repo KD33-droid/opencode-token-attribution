@@ -78,9 +78,14 @@ this project uses and what the runtime accepted.
 | `session.execution.interrupted` carries `reason: "user"\|"shutdown"\|"superseded"\|"inactivity"` and is not a clean turn boundary | `node_modules/@opencode/client/dist/promise/generated/types.d.ts:1912-1929`; official `POST /api/session/{sessionID}/interrupt?resume=true` docs |
 | `session.idle` is ephemeral with only `sessionID`; `SessionMessage.Idle` carries the turn rule and `outcome` | `node_modules/@opencode/client/dist/promise/generated/types.d.ts:2893-2904`, `node_modules/@opencode/schema/dist/session-message.d.ts:1484-1523` |
 | Turn = first prompt after last idle until next idle; steered prompts belong to same turn (official API doc) | `https://opencode.ai/docs/api`, operation `GET /api/session/{sessionID}/diff` |
-| No `promptID`, `turnID`, `stepID`, `userMessageID`, `parentAgentID`, `parentSessionID` in pinned declarations | grep over installed `node_modules/@opencode/**/*.d.ts` |
+| No `promptID`, `turnID`, `stepID`, `userMessageID`, `parentAgentID`, `parentSessionID`, assistant-message `parentID`, or execution ID in V2 pinned declarations | grep over installed `node_modules/@opencode/**/*.d.ts`; `node_modules/@opencode/schema/dist/session-message.d.ts:978-1186` |
+| `session.execution.started/succeeded/failed/interrupted` carry only `sessionID`; they cannot identify a prompt or execution and are not safe turn boundaries | `node_modules/@opencode/client/dist/promise/generated/types.d.ts:1860-1929` |
+| `session.idle` groups every step since the previous marker into one turn, including prompts steered in while busy | `node_modules/@opencode/schema/dist/session-message.d.ts:1484-1523` |
+| V1 assistant messages have `parentID`, but V1 compatibility is out of scope | `node_modules/@opencode/schema/dist/v1/session.d.ts:1314,1374-1376,1417,1521` |
 
 UNVERIFIED and guarded in code: literal equality `inboxID == prompt-hook messageID`; prompt-hook runtime firing; `session.idle` behavior with queued items; multi-location event visibility.
+
+Internal-only extension: `data.ownerMessageID` is admitted by `src/collect/allowlist.ts` for a caller that can assert an exact assistant-to-user message reference. It is **not** a claimed OpenCode 2.4.1 field and is never inferred from proximity, tool names, turn order or session lineage. With no such assertion, overlapping active prompts stay genuinely unbound.
 
 ## Phase 3B runtime note — filtered subscription gaps
 

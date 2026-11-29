@@ -71,6 +71,9 @@ interface LiveStep {
   tokens: Tokens;
   costUSD: number | null;
   at: number;
+  promptKey: string | null;
+  promptConfidence?: "high" | "medium" | "low";
+  promptBasis?: string;
 }
 
 function liveSteps(records: readonly unknown[], sessionID: string): LiveStep[] {
@@ -85,9 +88,30 @@ function liveSteps(records: readonly unknown[], sessionID: string): LiveStep[] {
     if (stepKey.length === 0 || assistantMessageID.length === 0) continue;
     const at = finite(raw.at) ?? 0;
     const costUSD = finite(raw.costUSD) ?? null;
+    const promptKey = typeof raw.promptKey === "string" && raw.promptKey.length > 0 ? raw.promptKey : null;
+    const promptConfidence = raw.confidence === "high" || raw.confidence === "medium" || raw.confidence === "low"
+      ? raw.confidence
+      : undefined;
+    const promptBasis = typeof raw.basis === "string" && raw.basis.length > 0 ? raw.basis : undefined;
     const existing = byMessage.get(assistantMessageID);
-    if (existing === undefined || at >= existing.at) {
-      byMessage.set(assistantMessageID, { stepKey, assistantMessageID, output: tokens.output, tokens, costUSD, at });
+    // Duplicate records for one assistant message can share a timestamp; a
+    // later fallback record without a binding must not erase a promptKey that
+    // an earlier bound record already carried.
+    const prefer = existing === undefined
+      || at > existing.at
+      || (at === existing.at && promptKey !== null && existing.promptKey === null);
+    if (prefer) {
+      byMessage.set(assistantMessageID, {
+        stepKey,
+        assistantMessageID,
+        output: tokens.output,
+        tokens,
+        costUSD,
+        at,
+        promptKey,
+        ...(promptConfidence !== undefined ? { promptConfidence } : {}),
+        ...(promptBasis !== undefined ? { promptBasis } : {}),
+      });
     }
   }
   return [...byMessage.values()].sort((a, b) => a.stepKey.localeCompare(b.stepKey));
@@ -138,6 +162,14 @@ function toolLike(raw: Rec): LiveTool | undefined {
   };
 }
 
+function betterFootprint(a: ToolFootprint | undefined, b: ToolFootprint): ToolFootprint {
+  if (a === undefined) return b;
+  const aCombined = typeof a.combinedTokens === "number" ? a.combinedTokens : 0;
+  const bCombined = typeof b.combinedTokens === "number" ? b.combinedTokens : 0;
+  if (bCombined > aCombined) return b;
+  return a;
+}
+
 function liveTools(records: readonly unknown[], sessionID: string): LiveTool[] {
   const calls: LiveTool[] = [];
   const footprints = new Map<string, ToolFootprint>();
@@ -145,19 +177,30 @@ function liveTools(records: readonly unknown[], sessionID: string): LiveTool[] {
     if (!isObject(raw) || raw.kind !== "tool" || raw.sessionID !== sessionID) continue;
     const callID = typeof raw.callID === "string" ? raw.callID : "";
     const footprint = storedFootprint(raw.footprint);
-    if (callID.length > 0 && footprint !== undefined) footprints.set(callID, footprint);
+    if (callID.length > 0 && footprint !== undefined) {
+      footprints.set(callID, betterFootprint(footprints.get(callID), footprint));
+    }
     const call = toolLike(raw);
     if (call !== undefined) calls.push(call);
   }
-  // Multiple records per callID are normal (before/after/durable). The first
-  // occurrence may lack the footprint, so carry the emitted estimate onto the
-  // reconciled canonical record instead of dropping it.
-  return (reconcileCrossChannelCalls(calls) as LiveTool[]).map((call) => ({
-    ...call,
-    ...(call.footprint === undefined && footprints.has(call.callID)
-      ? { footprint: footprints.get(call.callID) }
-      : {}),
-  }));
+  // Multiple records per callID are normal (before/after/durable). Prefer
+  // completed footprints (arg+result) over argument-only BEFORE_ONLY ones;
+  // never let a later record without a footprint erase a valid completed one.
+  return (reconcileCrossChannelCalls(calls) as LiveTool[]).map((call) => {
+    const best = footprints.get(call.callID);
+    if (best === undefined) return call;
+    const currentCombined = typeof call.footprint?.combinedTokens === "number"
+      ? call.footprint.combinedTokens
+      : 0;
+    const bestCombined = typeof best.combinedTokens === "number" ? best.combinedTokens : 0;
+    if (bestCombined > currentCombined) {
+      return { ...call, footprint: best };
+    }
+    if (call.footprint === undefined) {
+      return { ...call, footprint: best };
+    }
+    return call;
+  });
 }
 
 export interface LiveRegistry {
@@ -185,6 +228,7 @@ export function buildLiveSnapshot(
         toolName: call.toolName,
         namespaceRaw: call.namespaceRaw,
         codemode: call.codemode,
+        codemodeConfirmed: call.codemodeConfirmed,
         lifecycle: call.lifecycle,
       },
       registry,
@@ -203,10 +247,13 @@ export function buildLiveSnapshot(
         ordinal: call.startedOrdinal,
         eligible: isFinalizeFlushedMissingAfter(call)
           ? false
-          : call.codemodeConfirmed ? !call.codemode : false,
+          : call.codemodeConfirmed
+            ? (call.identity?.sourceClass === "mcp_resolved" ? true : !call.codemode)
+            : false,
         ...(call.weight?.ok === true ? { weight: call.weight.bytes } : {}),
         lifecycle: call.lifecycle,
         codemode: call.codemode,
+        mcpResolved: call.identity?.sourceClass === "mcp_resolved",
       })),
   }));
   const allocationResults = inputs.map(allocateStepOutput);
@@ -223,7 +270,9 @@ export function buildLiveSnapshot(
           sessionID,
           assistantMessageID: step.assistantMessageID,
           stepKey: step.stepKey,
-          promptKey: null,
+          promptKey: step.promptKey,
+          ...(step.promptConfidence !== undefined ? { promptConfidence: step.promptConfidence } : {}),
+          ...(step.promptBasis !== undefined ? { promptBasis: step.promptBasis } : {}),
           toolName: call.toolName,
           lifecycle: call.lifecycle,
           semanticOutcome: call.semanticOutcome,
@@ -242,6 +291,9 @@ export function buildLiveSnapshot(
       stepKey: step.stepKey,
       sessionID,
       assistantMessageID: step.assistantMessageID,
+      promptKey: step.promptKey,
+      ...(step.promptConfidence !== undefined ? { promptConfidence: step.promptConfidence } : {}),
+      ...(step.promptBasis !== undefined ? { promptBasis: step.promptBasis } : {}),
       measuredOutput: step.output,
       allocation: result,
       toolCalls,
@@ -264,6 +316,9 @@ export function buildLiveSnapshot(
       output: step.output,
       tokens: step.tokens,
       costUSD: step.costUSD,
+      promptKey: step.promptKey,
+      ...(step.promptConfidence !== undefined ? { promptConfidence: step.promptConfidence } : {}),
+      ...(step.promptBasis !== undefined ? { promptBasis: step.promptBasis } : {}),
       rank: 1,
     })),
     calls: stepRecords.flatMap((step) => step.toolCalls),

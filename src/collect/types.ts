@@ -15,6 +15,13 @@ export interface SafeEventData {
   callID?: string;
   inboxID?: string;
   parentID?: string;
+  /**
+   * Internal, optional ownership assertion at the projection boundary. Pinned
+   * OpenCode 2.4.1 does not emit this field; it exists only for callers that can
+   * supply an authoritative assistant-to-user message reference. It is never
+   * inferred from proximity, tool names, turn order or session lineage.
+   */
+  ownerMessageID?: string;
   boundaryMessageID?: string;
   boundaryType?: string;
   agent?: string;

@@ -133,6 +133,10 @@ export interface MeasuredStepView {
   costUSD: number | null;
   model?: ModelRef;
   binding?: StepBindingRef;
+  /** Live snapshots may carry a prompt key without a full durable binding. */
+  promptKey?: string | null;
+  promptConfidence?: Confidence;
+  promptBasis?: string;
   rank: 1 | 2;
   supersededBy?: string;
 }

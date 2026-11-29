@@ -178,6 +178,20 @@ export function createCorrelator(options: CorrelatorOptions = {}): Correlator {
     return undefined;
   }
 
+  /**
+   * Exact, asserted ownership only. `ownerMessageID` is an internal projection
+   * field, not a claimed OpenCode 2.4.1 event field. It must equal a previously
+   * admitted prompt's messageID; proximity, tool names and session lineage are
+   * never used to manufacture an owner.
+   */
+  function findOwnerPrompt(session: StoredSession, ownerMessageID: string): StoredPrompt | undefined {
+    for (const key of session.promptOrder) {
+      const prompt = session.prompts.get(key);
+      if (prompt && prompt.messageID === ownerMessageID) return prompt;
+    }
+    return undefined;
+  }
+
   function activePrompts(session: StoredSession): StoredPrompt[] {
     const result: StoredPrompt[] = [];
     for (const key of session.promptOrder) {
@@ -232,7 +246,7 @@ export function createCorrelator(options: CorrelatorOptions = {}): Correlator {
     session.bindingOrder.push(binding.stepKey);
   }
 
-  function bindStep(session: StoredSession, assistantMessageID: unknown, out: CorrelationRecord[]): void {
+  function bindStep(session: StoredSession, assistantMessageID: unknown, out: CorrelationRecord[], ownerMessageID?: unknown): void {
     const id = asString(assistantMessageID);
     if (id === undefined || id.length === 0) {
       emit(out, session, session.lastCreated, "error", "malformed", "low", "missing_step_identity");
@@ -242,6 +256,52 @@ export function createCorrelator(options: CorrelatorOptions = {}): Correlator {
     if (session.bindings.has(stepKey)) return; // duplicate step: no state or count change
 
     const stepOrdinal = session.ordinal;
+    const owner = asString(ownerMessageID);
+    if (owner !== undefined && owner.length > 0) {
+      const ownerPrompt = findOwnerPrompt(session, owner);
+      if (ownerPrompt) {
+        ownerPrompt.stepKeys.push(stepKey);
+        storeBinding(session, {
+          stepKey,
+          sessionID: session.sessionID,
+          assistantMessageID: id,
+          promptKey: ownerPrompt.key,
+          status: "bound",
+          confidence: "high",
+          basis: "explicit_owner_message_id",
+          candidates: [ownerPrompt.key],
+          ordinal: stepOrdinal,
+          turn: ownerPrompt.turn,
+        }, out);
+        emit(out, session, session.lastCreated, "binding", "bound", "high", "explicit_owner_message_id", {
+          stepKey,
+          promptKey: ownerPrompt.key,
+          candidates: [ownerPrompt.key],
+        });
+        return;
+      }
+      // An asserted but unmatched owner is authoritative evidence of missing
+      // identity. Never fall back to ordering, candidates or the latest prompt.
+      storeBinding(session, {
+        stepKey,
+        sessionID: session.sessionID,
+        assistantMessageID: id,
+        promptKey: null,
+        status: "ambiguous",
+        confidence: "low",
+        basis: "explicit_owner_not_admitted",
+        candidates: [],
+        ordinal: stepOrdinal,
+        turn: session.turn,
+      }, out);
+      emit(out, session, session.lastCreated, "binding", "ambiguous", "low", "explicit_owner_not_admitted", {
+        stepKey,
+        promptKey: null,
+        candidates: [],
+      });
+      return;
+    }
+
     if (!session.turnOpen && session.turn > 0) {
       // Late / out-of-order step after a closed turn: additive correction only.
       if (session.lateSteps.has(stepKey)) return; // duplicate late step: no-op
@@ -335,6 +395,9 @@ export function createCorrelator(options: CorrelatorOptions = {}): Correlator {
       }
     }
     for (const binding of session.bindings.values()) {
+      // Exact asserted ownership is not an ordering inference; a gap must not
+      // silently downgrade a reliable assistant-to-user message reference.
+      if (binding.basis === "explicit_owner_message_id") continue;
       binding.confidence = "low";
       const merged = [...new Set([...binding.candidates, ...activeKeys])];
       const truncated = merged.length > config.maxCandidates;
@@ -540,7 +603,7 @@ export function createCorrelator(options: CorrelatorOptions = {}): Correlator {
         break;
       }
       case "session.step.started": {
-        bindStep(session, data.assistantMessageID, out);
+        bindStep(session, data.assistantMessageID, out, data.ownerMessageID);
         break;
       }
       case "session.step.failed": {
