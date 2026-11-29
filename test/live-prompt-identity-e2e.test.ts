@@ -61,7 +61,9 @@ test("E2E-01: equal-timestamp fallback duplicates do not erase a bound promptKey
   assert.deepEqual(groups.map((g) => g.promptKey).sort(), [PROMPT_A, PROMPT_B].sort());
 
   const text = formatStats(snapshot, SESSION);
-  assert.match(text, /Prompt 1 — 100 tokens/);
-  assert.match(text, /Prompt 2 — 100 tokens \(0\)/);
-  assert.match(text, /Prompt 3 — 100 tokens \(0\)/);
+  // Both PROMPT_A steps now render as one owned prompt; native input is summed
+  // from the same measured steps and the delta remains native-only.
+  assert.match(text, /Prompt 1 — 200 tokens/);
+  assert.match(text, /Prompt 2 — 100 tokens \(-100\)/);
+  assert.equal((text.match(/Prompt \d+ —/g) ?? []).length, 2);
 });

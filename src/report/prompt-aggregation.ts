@@ -8,7 +8,7 @@ type Confidence = "high" | "medium" | "low";
  * A low-confidence identity with a prompt key (for example `degraded_ordering`)
  * is deliberately absent: it stays identified and is labelled low confidence.
  */
-const UNATTRIBUTED_BASES = new Set([
+export const UNATTRIBUTED_BASES = new Set([
   "multiple_active_prompts",
   "explicit_owner_not_admitted",
   "late_step_after_closed_turn",

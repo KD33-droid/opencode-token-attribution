@@ -15,6 +15,8 @@
  * Missing data is reported as `unknown`, never as an inferred or fabricated
  * number. Schema v1 rollup fields are disclosed only inside HISTORICAL.
  */
+import { UNATTRIBUTED_BASES } from "./prompt-aggregation.ts";
+import { groupStepsByPrompt, type PromptGroupInput } from "./prompt-group.ts";
 import { safeScalar } from "../privacy/scalars.ts";
 
 const UNKNOWN = "unknown";
@@ -442,6 +444,41 @@ function renderUsage(entries: UsageEntry[]): string {
     : entries.map((entry) => `${entry.name} ~${count(entry.tokens)}`).join(" · ");
 }
 
+interface StatsStep extends PromptGroupInput {
+  raw: Record<string, unknown>;
+}
+
+/** Closed basis codes that explicitly mean "no prompt owner was established". */
+function isUnattributedStep(step: Record<string, unknown>): boolean {
+  if (typeof step.promptBasis === "string" && UNATTRIBUTED_BASES.has(step.promptBasis)) return true;
+  return arrayOf(step.toolCalls).some((raw) =>
+    isObject(raw) && typeof raw.promptBasis === "string" && UNATTRIBUTED_BASES.has(raw.promptBasis));
+}
+
+/** Merge per-step estimated usage without changing what any single step reports. */
+function mergedUsage(steps: readonly StatsStep[], mcp: boolean): UsageEntry[] {
+  const entries = new Map<string, number>();
+  for (const step of steps) {
+    for (const entry of estimatedUsage(step.raw, mcp)) {
+      entries.set(entry.name, (entries.get(entry.name) ?? 0) + entry.tokens);
+    }
+  }
+  return [...entries.entries()]
+    .map(([name, tokens]) => ({ name, tokens }))
+    .sort((a, b) => cmp(a.name, b.name));
+}
+
+/** Sum native input across a prompt group; a single unknown makes the group unknown. */
+function groupedInput(steps: readonly StatsStep[]): Figure {
+  let total = 0;
+  for (const step of steps) {
+    const input = promptInput(step.raw);
+    if (input === UNKNOWN) return UNKNOWN;
+    total += input;
+  }
+  return total;
+}
+
 /**
  * Milestone 7 — compact, user-facing token usage for the `/ta-stats` dialog.
  * Shows each prompt's native input bucket with the delta from the previous
@@ -461,20 +498,37 @@ export function formatStats(snapshot: unknown, currentSessionID: string): string
     .sort((a, b) => cmp(scalar(a.stepKey), scalar(b.stepKey)));
   if (steps.length === 0) return [...heading, "No completed prompts for this session yet."].join("\n");
 
+  const groupInputs: StatsStep[] = steps.map((step) => ({
+    sessionID: scalar(step.sessionID, ""),
+    assistantMessageID: scalar(step.assistantMessageID, ""),
+    stepKey: scalar(step.stepKey),
+    promptKey: typeof step.promptKey === "string" && step.promptKey.length > 0 ? step.promptKey : null,
+    at: typeof step.at === "number" && Number.isFinite(step.at) ? step.at : undefined,
+    unattributed: isUnattributedStep(step),
+    raw: step,
+  }));
+
   const lines = [...heading];
   let previousInput: number | undefined;
-  steps.forEach((step, index) => {
-    const input = promptInput(step);
-    if (input === UNKNOWN) {
-      lines.push(`Prompt ${index + 1} — token usage unavailable`);
+  let promptNumber = 0;
+  for (const group of groupStepsByPrompt(groupInputs)) {
+    const input = groupedInput(group.steps);
+    if (group.unattributed) {
+      if (input === UNKNOWN) lines.push("Unattributed steps — token usage unavailable");
+      else lines.push(`Unattributed steps — ${count(input)} tokens`);
     } else {
-      const value = input as number;
-      lines.push(`Prompt ${index + 1} — ${count(value)} tokens${deltaText(value, previousInput)}`);
-      // Only comparable native input values establish the next delta baseline.
-      previousInput = value;
+      if (input === UNKNOWN) {
+        lines.push(`Prompt ${promptNumber + 1} — token usage unavailable`);
+      } else {
+        const value = input as number;
+        lines.push(`Prompt ${promptNumber + 1} — ${count(value)} tokens${deltaText(value, previousInput)}`);
+        // Only comparable native input values establish the next delta baseline.
+        previousInput = value;
+      }
+      promptNumber += 1;
     }
-    lines.push(`  Tools: ${renderUsage(estimatedUsage(step, false))}`);
-    lines.push(`  MCP: ${renderUsage(estimatedUsage(step, true))}`);
-  });
+    lines.push(`  Tools: ${renderUsage(mergedUsage(group.steps, false))}`);
+    lines.push(`  MCP: ${renderUsage(mergedUsage(group.steps, true))}`);
+  }
   return lines.join("\n");
 }

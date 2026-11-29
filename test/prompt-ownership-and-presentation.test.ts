@@ -185,7 +185,7 @@ function call(callID: string, server: string, tokens: number) {
   };
 }
 
-test("unattributed steps remain in the simple numbered display without changing ownership records", () => {
+test("explicitly unattributed steps are labelled separately without changing ownership records", () => {
   const unbound = step(`${SESSION}:m1`, null, 50, {
     promptBasis: "multiple_active_prompts",
     toolCalls: [call("c1", "glab", 7), call("c2", "glab", 11)],
@@ -201,10 +201,10 @@ test("unattributed steps remain in the simple numbered display without changing 
   assert.deepEqual(unboundGroup.callIDs, ["c1", "c2"]);
 
   const text = formatStats({ schemaVersion: 2, measuredSteps: [unbound, identified] }, SESSION);
-  assert.match(text, /Prompt 1 — 50 tokens/);
-  assert.match(text, /Prompt 2 — 100 tokens \(\+50\)/);
+  assert.match(text, /Unattributed steps — 50 tokens/);
   assert.match(text, /MCP: glab ~18/);
-  assert.doesNotMatch(text, /Unattributed steps/);
+  assert.match(text, /Prompt 1 — 100 tokens/);
+  assert.equal((text.match(/Prompt \d+ —/g) ?? []).length, 1);
 });
 
 test("independent MCP calls and native totals survive multiple unattributed steps", () => {
