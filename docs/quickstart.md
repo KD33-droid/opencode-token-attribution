@@ -133,7 +133,7 @@ npm test
 ./test/validate-native-tool-hook.sh   # credential-free real-runtime tool-hook check
 ```
 
-Current verification: typecheck PASS, **748/748** tests PASS, and 11/11
+Current verification: typecheck PASS, **750/750** tests PASS, and 11/11
 credential-free runtime scripts exit 0. See `docs/ta-stats-minimal-usage-view-implementation-report.md`
 for the current suite and `docs/m7-1-real-workload-validation-report.md` for
 workload evidence. The full script set is listed in `docs/phase-4c-3-report.md`.
@@ -176,11 +176,11 @@ entrypoint is loaded at TUI startup.
 
 - Before cleanup, `/ta-stats` builds a live view from the current session's
   records; `No completed prompts for this session yet.` appears only when that
-  live view has no measured steps. without presenting
-  partial data as final.
+  live view has no measured steps. It never presents partial data as final.
 - The dialog shows only per-prompt native token totals and estimated tool/MCP
-  supplementary estimates marked with `~` and labelled with their basis. It contains no accounting status, reason codes,
-  cost, limitations, run-wide totals or session IDs.
+  supplementary estimates marked with `~` and labelled with their basis.
+  It contains no accounting status, reason codes, cost, limitations,
+  run-wide totals or session IDs.
 - See `docs/ta-stats-minimal-usage-view-implementation-report.md` for the
   current display contract and limitations.
 

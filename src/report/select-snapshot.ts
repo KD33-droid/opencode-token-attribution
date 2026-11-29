@@ -33,7 +33,13 @@ function snapshotHasEstimatedRows(record: SnapshotLike): boolean {
       if (!isObject(raw)) return false;
       const allocation = isObject(raw.allocation) ? raw.allocation : undefined;
       const row = allocation !== undefined && isObject(allocation.row) ? allocation.row : undefined;
-      return allocation?.classification === "estimated" || row?.allocationClass === "estimated";
+      const footprint = isObject(raw.footprint) ? raw.footprint : undefined;
+      const footprintEstimated = footprint?.classification === "estimated"
+        && typeof footprint.combinedTokens === "number"
+        && Number.isFinite(footprint.combinedTokens);
+      return footprintEstimated
+        || allocation?.classification === "estimated"
+        || row?.allocationClass === "estimated";
     }));
   if (hasEstimatedTool) return true;
   return arrayOf(record.mcpRollups).some((raw) =>

@@ -76,6 +76,15 @@ test("M14-E4: unavailable allocation is never turned into a fabricated tilde val
   assert.match(formatStats(snap, SESSION), /Tools: shell ~25 \(footprint\)/);
 });
 
+test("M14-E6: ambiguous MCP identities stay withheld even with a footprint", () => {
+  const snap = snapshot();
+  const calls = (snap.measuredSteps as Array<Record<string, unknown>>)[0].toolCalls as Record<string, unknown>[];
+  calls[0].identity = { sourceClass: "mcp_unresolved", serverKey: null };
+  const text = formatStats(snap, SESSION);
+  assert.match(text, /MCP: None/);
+  assert.doesNotMatch(text, /\(footprint\)/);
+});
+
 test("M14-E5: mixed bases are never summed under one label", () => {
   const shared = {
     callID: "call_mixed",

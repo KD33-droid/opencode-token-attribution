@@ -309,7 +309,8 @@ export function formatSnapshot(input: unknown): string {
     for (const rollup of rollups) {
       lines.push(
         `  server ${rollup.server} class ${rollup.sourceClass} calls ${rollup.calls}`
-        + ` allocated ${rollup.allocated} tokens (estimated allocation share) confidence ${rollup.confidence}`,
+        + ` allocated ${rollup.allocated} tokens${typeof rollup.allocated === "number" ? " (estimated allocation share)" : ""}`
+        + ` confidence ${rollup.confidence}`,
       );
     }
   }
@@ -435,8 +436,12 @@ function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry
     const tokens = footprintTokens ?? allocationTokens;
     if (typeof tokens !== "number" || !Number.isFinite(tokens)) continue;
     const identity = isObject(rawCall.identity) ? rawCall.identity : undefined;
-    const isMcp = scalar(identity?.sourceClass).startsWith("mcp_");
+    const sourceClass = scalar(identity?.sourceClass);
+    const isMcp = sourceClass.startsWith("mcp_");
     if (isMcp !== mcp) continue;
+    // Ambiguous MCP identities stay withheld from displayed estimates even
+    // when a transient footprint was recorded for the call.
+    if (sourceClass === "mcp_unresolved" || sourceClass === "unknown_tool_failed") continue;
     const name = mcp
       ? scalar(identity?.serverKey, "") || scalar(rawCall.toolName)
       : scalar(rawCall.toolName);

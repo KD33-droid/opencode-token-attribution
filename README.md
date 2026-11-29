@@ -17,7 +17,7 @@ Prompt 1 — 12,450 tokens
   Tools: Read ~820 (allocation share) · Grep ~240 (allocation share)
   MCP: context7 ~1,120 (allocation share)
 Prompt 2 — 8,320 tokens
-  Tools: Bash ~560
+  Tools: Bash ~560 (allocation share)
   MCP: None
 ```
 
@@ -147,7 +147,7 @@ JSONL as project data and scan it before sharing.
 ## Verification status
 
 - `npm run typecheck`: PASS
-- `npm test`: 748/748 PASS
+- `npm test`: 750/750 PASS
 - Credential-free runtime scripts: 11/11 PASS
 - OpenCode 2.4.2 compatibility: VERIFIED COMPATIBLE WITH LIMITATIONS
 - Real-workload validation: PASSED WITH LIMITATIONS

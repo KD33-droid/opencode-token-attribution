@@ -19,6 +19,7 @@ function snapshot(session: string, status: string, options: {
   tokens?: number;
   toolName?: string;
   allocation?: "estimated" | "unavailable";
+  withFootprint?: boolean;
 } = {}): Record<string, unknown> {
   const estimated = options.allocation === "estimated";
   return {
@@ -48,6 +49,9 @@ function snapshot(session: string, status: string, options: {
           ? { classification: "estimated", row: { allocated: 20, allocationClass: "estimated" } }
           : { classification: "unavailable", row: null },
         corrections: 0,
+        ...(options.withFootprint === true
+          ? { footprint: { method: "fallback_bytes_over_4_v1", classification: "estimated", combinedTokens: 25 } }
+          : {}),
       }],
       conservation: { allocated: estimated ? 20 : 0, unallocated: estimated ? 0 : 20, equalsOutput: true, status: "final" },
     }],
@@ -107,6 +111,14 @@ test("M14-A4: a later tool-less incomplete snapshot does not shadow an earlier f
   assert.equal(selected.status, "final");
   const text = buildStatsText({ attributionPath: "unused", readFile: () => raw }, { sessionID: X }).text;
   assert.match(text, /Tools: semgrep_scan ~/);
+});
+
+test("M14-A4c: a final footprint-only snapshot outranks a later estimated incomplete one", () => {
+  const finalFootprintOnly = snapshot(X, "final", { tokens: 100, allocation: "unavailable", withFootprint: true });
+  const laterIncomplete = snapshot(X, "incomplete", { tokens: 100, allocation: "estimated" });
+  const raw = jsonl(finalFootprintOnly, laterIncomplete);
+  const selected = selectLatestSnapshotForSession(raw, X) as { status: string };
+  assert.equal(selected.status, "final");
 });
 
 test("M14-A4b: a later estimated incomplete snapshot does not shadow an earlier final one", () => {
