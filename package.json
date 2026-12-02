@@ -4,17 +4,11 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22.19.0" },
   "description": "OpenCode V2 token attribution plugin: JSONL snapshots, bounded integrity diagnostics, and a read-only CLI report reader.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "report": "node scripts/report.ts",
-    "install:plugin": "node scripts/install.mjs",
-    "uninstall:plugin": "node scripts/uninstall.mjs",
-    "doctor": "node scripts/doctor.mjs",
-    "smoke": "node scripts/smoke.mjs",
-    "verify:fresh": "node scripts/verify-fresh-clone.mjs"
+    "report": "node scripts/report.ts"
   },
   "devDependencies": {
     "@opencode/plugin": "2.4.1",
