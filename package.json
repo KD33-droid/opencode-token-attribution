@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22.19.0" },
   "description": "OpenCode V2 token attribution plugin: JSONL snapshots, bounded integrity diagnostics, and a read-only CLI report reader.",
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -20,5 +19,8 @@
     "@opencode/plugin": "2.4.1",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": ">=22.19.0"
   }
 }

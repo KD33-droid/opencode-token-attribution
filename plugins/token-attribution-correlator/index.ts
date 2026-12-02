@@ -27,7 +27,7 @@ import {
   projectAfterHook,
   type ToolCallRecord,
 } from "../../src/tools/index.ts";
-import { normalizeMcpPayload, resolveMcpIdentity, createRegistrySnapshot } from "../../src/mcp/index.ts";
+import { resolveMcpIdentity, createRegistrySnapshot } from "../../src/mcp/index.ts";
 import { projectSessionLink } from "../../src/report/session-link.ts";
 import { allocateStepOutput, measureWeight } from "../../src/allocation/index.ts";
 import { createEvictionRecordStore } from "../../src/tools/eviction-records.ts";
@@ -195,6 +195,7 @@ export default Plugin.define({
             toolName: record.toolName,
             namespaceRaw: record.namespaceRaw,
             codemode: record.codemode,
+            codemodeConfirmed: record.codemodeConfirmed,
             lifecycle: record.lifecycle,
           },
           { toolList: reg.toolList, mcpList: reg.mcpList },
@@ -273,32 +274,11 @@ export default Plugin.define({
       const payload = projectAfterHook(event, ++hookOrdinal);
       if (!payload) return;
       const after = event as { status?: string; result?: unknown; error?: unknown };
-      const rawResult = after.status === "completed" ? after.result
-        : after.status === "error" ? after.error
+      const result = after.status === "completed"
+        ? estimateFootprintPart(event.tool, after.result, "result_missing", "result_serialization_failed")
+        : after.status === "error"
+          ? estimateFootprintPart(event.tool, after.error, "result_missing", "result_serialization_failed")
           : undefined;
-      // M8.2: OpenCode's Tool.Error is an Effect Schema class instance and
-      // Tool.Result.metadata can hold non-plain objects. Normalize ONLY
-      // MCP-classified payloads into a plain structural skeleton so the shared
-      // content-free estimator can measure them. Local tool payloads are
-      // passed through untouched.
-      const reg = registry.snapshot();
-      const mcpClassified = resolveMcpIdentity(
-        {
-          toolName: event.tool,
-          namespaceRaw: payload.namespaceRaw,
-          codemode: event.codemode,
-          status: after.status,
-        },
-        { toolList: reg.toolList, mcpList: reg.mcpList },
-      ).sourceClass.startsWith("mcp_");
-      const estimatorPayload = mcpClassified ? normalizeMcpPayload(rawResult) : rawResult;
-      const result = estimatorPayload === undefined ? undefined
-        : estimateFootprintPart(
-          event.tool,
-          estimatorPayload,
-          "result_missing",
-          "result_serialization_failed",
-        );
       const records = toolCorrelator.ingestHook(payload);
       for (const record of records) {
         const key = footprintKey(record.sessionID, record.callID);
@@ -503,6 +483,7 @@ export default Plugin.define({
                   toolName: call.toolName,
                   namespaceRaw: call.namespaceRaw,
                   codemode: call.codemode,
+                  codemodeConfirmed: call.codemodeConfirmed,
                   lifecycle: call.lifecycle,
                 },
                 { toolList: reg.toolList, mcpList: reg.mcpList },
