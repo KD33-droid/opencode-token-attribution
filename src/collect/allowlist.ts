@@ -26,6 +26,10 @@ const f = (from: string, to: keyof SafeEventData, kind: FieldKind): FieldSpec =>
 
 const SESSION = f("sessionID", "sessionID", "string");
 const ASSISTANT = f("assistantMessageID", "assistantMessageID", "string");
+// Internal-only optional field. It is not part of the pinned OpenCode 2.4.1
+// event contract; it is admitted only so an authoritative producer can assert
+// assistant -> user message ownership without any inference by this project.
+const OWNER = f("ownerMessageID", "ownerMessageID", "string");
 const CALL = f("id", "callID", "string");
 const MODEL = f("model", "model", "model");
 const TOKENS = f("tokens", "tokens", "tokens");
@@ -40,7 +44,7 @@ const EVENT_SPECS: Readonly<Record<string, readonly FieldSpec[]>> = {
     f("boundary.type", "boundaryType", "enum"),
     f("boundary.messageID", "boundaryMessageID", "string"),
   ],
-  "session.step.started": [SESSION, ASSISTANT, f("agent", "agent", "string"), MODEL, f("started", "started", "number")],
+  "session.step.started": [SESSION, ASSISTANT, OWNER, f("agent", "agent", "string"), MODEL, f("started", "started", "number")],
   "session.step.ended": [SESSION, ASSISTANT, f("finish", "finish", "enum"), TOKENS, COST],
   "session.step.failed": [SESSION, ASSISTANT, f("finish", "finish", "enum"), TOKENS, COST, ERROR_TYPE],
   "session.tool.input.started": [SESSION, ASSISTANT, CALL, f("name", "toolName", "string")],

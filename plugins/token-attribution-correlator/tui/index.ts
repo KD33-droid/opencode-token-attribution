@@ -19,6 +19,26 @@ import {
   type LiveSourceCandidate,
 } from "../../../src/report/live-source.ts";
 
+interface RegistrySnapshot {
+  toolList: readonly unknown[];
+  mcpList: { data?: readonly unknown[] } | null;
+  refreshedAt: number;
+}
+
+function loadRegistry(attributionPath: string): RegistrySnapshot | null {
+  const registryPath = resolve(dirname(attributionPath), "registry.json");
+  try {
+    const raw = readFileSync(registryPath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (parsed && Array.isArray(parsed.toolList) && (parsed.mcpList === null || (typeof parsed.mcpList === "object" && Array.isArray(parsed.mcpList.data)))) {
+      return { toolList: parsed.toolList, mcpList: parsed.mcpList, refreshedAt: parsed.refreshedAt ?? 0 };
+    }
+  } catch {
+    // Fall through to fallback
+  }
+  return null;
+}
+
 const COMMAND_ID = "ta-stats.summary";
 const COMMAND_NAME = "ta-stats";
 const DIALOG_TITLE = "Token Attribution — /ta-stats";
@@ -91,18 +111,26 @@ const definition: Definition = {
   setup(ctx) {
     const candidates = sourcePaths(ctx.options?.attributionLog, ctx.options?.ledgerLog);
 
-    let mcpData: readonly unknown[] | null = null;
-    try {
-      mcpData = ctx.data.location.mcp.server.list() ?? null;
-    } catch {
-      // Keep null so identity resolution reports an unavailable MCP catalog.
+    // Load registry from the persisted file (created by server plugin)
+    let registry: RegistrySnapshot | null = null;
+    for (const candidate of candidates) {
+      const loaded = loadRegistry(candidate.attributionPath);
+      if (loaded !== null) {
+        registry = loaded;
+        break;
+      }
     }
-    const registry = { toolList: [], mcpList: mcpData === null ? null : { data: mcpData } };
+    if (registry === null) {
+      // Fallback: try to get MCP list from TUI context
+      let mcpData: readonly unknown[] | null = null;
+      try {
+        mcpData = ctx.data.location.mcp.server.list() ?? null;
+      } catch {
+        // Keep null so identity resolution reports an unavailable MCP catalog.
+      }
+      registry = { toolList: [], mcpList: mcpData === null ? null : { data: mcpData }, refreshedAt: 0 };
+    }
 
-    // M9: keep the slot-rendered keymap layer (the pattern OpenCode's own
-    // /stats command uses) and add discovery metadata only. Group/suggested
-    // make "ta-stats" searchable in the palette without changing the command
-    // identity or the tested slot/disposal contract.
     const dispose = ctx.ui.slot({
       append: "app",
       render: () => ctx.keymap.layer(() => ({
@@ -110,9 +138,7 @@ const definition: Definition = {
         commands: [{
           id: COMMAND_ID,
           title: "Token Attribution",
-          description: "Show the latest token-attribution snapshot in a dialog (/ta-stats)",
-          group: "Token Attribution",
-          suggested: true,
+          description: "Show the latest token-attribution snapshot in a dialog",
           slash: { name: COMMAND_NAME },
           palette: true,
           run: () => {

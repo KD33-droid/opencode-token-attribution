@@ -126,8 +126,8 @@ test('LT-MCP-05: multiple tools and multiple MCP calls are handled', () => {
     tool({ callID: "d", toolName: "beta", identity: { sourceClass: "mcp_probable", serverKey: "srv_b" } }),
   ];
   const text = textOf(snapshotOf(calls));
-  assert.match(text, /Tools: grep ~\d+ · read ~\d+/);
-  assert.match(text, /MCP: srv_a ~\d+ · srv_b ~\d+/);
+  assert.match(text, /Tools: grep ~\d+ \(allocation share\) · read ~\d+ \(allocation share\)/);
+  assert.match(text, /MCP: srv_a ~\d+ \(allocation share\) · srv_b ~\d+ \(allocation share\)/);
 });
 
 test('LT-MCP-06: ambiguous MCP identity remains conservative', () => {

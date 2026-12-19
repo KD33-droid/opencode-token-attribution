@@ -10,7 +10,7 @@ import type { CommandDefinition } from "@opencode/plugin/promise/command";
 import type { Registration } from "@opencode/plugin/promise/registration";
 import { safeScalar } from "../privacy/scalars.ts";
 import { formatStats } from "./format-snapshot.ts";
-import { selectLatestSnapshot } from "./select-snapshot.ts";
+import { selectLatestSnapshotForSession } from "./select-snapshot.ts";
 
 export const STATS_COMMAND_NAME = "ta-stats";
 export const STATS_COMMAND_DESCRIPTION = "Show the latest token-attribution snapshot (measured/estimated/unallocated)";
@@ -80,7 +80,7 @@ export function buildStatsText(deps: StatsTextDeps, input: StatsInvocation): Sta
     } catch {
       raw = "";
     }
-    snapshot = selectLatestSnapshot(raw);
+    snapshot = selectLatestSnapshotForSession(raw, rawSessionID);
   }
 
   if (snapshot === undefined) {

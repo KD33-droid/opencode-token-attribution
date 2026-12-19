@@ -5,7 +5,9 @@
  */
 import { readFileSync } from "node:fs";
 import { formatSnapshot } from "../src/report/format-snapshot.ts";
-import { sawJsonRecord, selectLatestSnapshot } from "../src/report/select-snapshot.ts";
+import {
+  sawJsonRecord, selectLatestSnapshot, selectLatestSnapshotForSession,
+} from "../src/report/select-snapshot.ts";
 
 function fail(message: string, code: number): never {
   process.stderr.write(`${message}\n`);
@@ -14,8 +16,11 @@ function fail(message: string, code: number): never {
 
 const file = process.argv[2];
 if (typeof file !== "string" || file.length === 0) {
-  fail("Usage: npm run report -- <attribution.jsonl>", 2);
+  fail("Usage: npm run report -- <attribution.jsonl> [sessionID]", 2);
 }
+const sessionID = typeof process.argv[3] === "string" && process.argv[3].length > 0
+  ? process.argv[3]
+  : undefined;
 
 let raw: string;
 try {
@@ -24,7 +29,9 @@ try {
   fail("Cannot read attribution JSONL file", 2);
 }
 
-const selected = selectLatestSnapshot(raw);
+const selected = sessionID === undefined
+  ? selectLatestSnapshot(raw)
+  : selectLatestSnapshotForSession(raw, sessionID);
 
 if (selected === undefined) {
   fail(sawJsonRecord(raw)

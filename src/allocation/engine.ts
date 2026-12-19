@@ -159,7 +159,7 @@ export function allocateStepOutput(input: AllocationInput): AllocationResult {
 
     let eligible = call.eligible === true;
     let callReason: string | undefined;
-    if (call.codemode === true) {
+    if (call.codemode === true && call.mcpResolved !== true) {
       // Nested Code Mode calls are script-generated, not model-emitted (§14).
       eligible = false;
       callReason = "nested_codemode_not_model_emitted";

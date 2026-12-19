@@ -29,6 +29,7 @@ export interface AllocationCall {
   weight?: number;
   lifecycle?: string;
   codemode: boolean;
+  mcpResolved?: boolean;
 }
 
 /** A producing step with its authoritative measured output bucket. */

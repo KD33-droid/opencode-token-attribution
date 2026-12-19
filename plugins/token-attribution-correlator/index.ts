@@ -8,8 +8,9 @@
  * at cleanup/flush. No UI, no tokenization, no extra model calls, no telemetry.
  */
 import { Plugin } from "@opencode/plugin";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { homedir } from "node:os";
 import { createCollector, projectPromptHook, projectAssistantMessage } from "../../src/collect/index.ts";
 import {
   createFallbackAvailability,
@@ -91,6 +92,7 @@ export default Plugin.define({
     const correlationPath = resolveLogPath("OPENCODE_TOKEN_ATTRIBUTION_CORRELATOR_LOG", ".smoke/correlator.jsonl", process.cwd());
     const ledgerPath = resolveLogPath("OPENCODE_TOKEN_ATTRIBUTION_LEDGER_LOG", ".smoke/ledger.jsonl", process.cwd());
     const attributionPath = resolveLogPath("OPENCODE_TOKEN_ATTRIBUTION_ATTRIBUTION_LOG", ".smoke/attribution.jsonl", process.cwd());
+    const logDir = dirname(attributionPath);
     for (const path of [correlationPath, ledgerPath, attributionPath]) {
       try {
         mkdirSync(dirname(path), { recursive: true });
@@ -155,12 +157,29 @@ export default Plugin.define({
       toolList: async () => (await ctx.tool.list()) as unknown as readonly unknown[],
       mcpList: async () => (await ctx.mcp.list()) as unknown as { data?: readonly unknown[] } | null,
     });
+    // Use a fixed global .smoke directory for registry to ensure TUI can find it
+    const globalSmokeDir = resolve(homedir(), ".smoke");
+    const registryPath = resolve(globalSmokeDir, "registry.json");
     try {
-      registry.setInitial({
+      mkdirSync(globalSmokeDir, { recursive: true });
+    } catch {
+      // Best-effort only
+    }
+    const persistRegistry = (reg: { toolList: readonly unknown[]; mcpList: { data?: readonly unknown[] } | null; refreshedAt: number }): void => {
+      try {
+        writeFileSync(registryPath, JSON.stringify(reg), "utf8");
+      } catch {
+        // Best-effort only
+      }
+    };
+    try {
+      const initial = {
         toolList: (await ctx.tool.list()) as unknown as readonly unknown[],
         mcpList: (await ctx.mcp.list()) as unknown as { data?: readonly unknown[] } | null,
-        refreshedAt: 0,
-      });
+        refreshedAt: Date.now(),
+      };
+      registry.setInitial(initial);
+      persistRegistry(initial);
     } catch {
       registry.setInitial({ toolList: [], mcpList: null, refreshedAt: 0 });
     }
@@ -248,7 +267,8 @@ export default Plugin.define({
       if (!payload) return;
       if (!registryRefreshed && looksMcpLike(payload.toolName, payload.namespaceRaw)) {
         registryRefreshed = true;
-        await registry.refresh();
+        const refreshed = await registry.refresh();
+        persistRegistry(refreshed);
       }
       // Content-free integer proxy; raw input is never retained or logged.
       payload.weight = measureWeight(event.tool, event.input);
@@ -626,7 +646,8 @@ export default Plugin.define({
         await consumer.catch(() => undefined);
       });
       await stage("registry_refresh", async () => {
-        await registry.refresh();
+        const refreshed = await registry.refresh();
+        persistRegistry(refreshed);
       });
       await stage("assistant_fallback", async () => {
         for (const sessionID of [...seenSessions].sort()) await inspectAssistantMessages(sessionID);

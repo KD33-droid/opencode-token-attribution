@@ -85,7 +85,7 @@ export interface McpCallContext {
   /** `info.options.namespace`, raw form. */
   namespaceRaw?: string;
   codemode: boolean;
-  /** When structurally validated via hook payload. */
+  /** True only when a structurally valid hook supplied boolean `codemode`. */
   codemodeConfirmed?: boolean;
   /** Hook `status` — lifecycle only, never identity or success. */
   status?: string;

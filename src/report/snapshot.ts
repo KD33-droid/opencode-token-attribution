@@ -405,7 +405,7 @@ export function buildAttributionSnapshot(input: SnapshotInput): ToolAttributionS
           return {
             ...call,
             stepKey: step.stepKey,
-            promptKey: step.binding?.promptKey ?? call.promptKey ?? null,
+            promptKey: step.binding?.promptKey ?? step.promptKey ?? call.promptKey ?? null,
             promptConfidence: step.binding?.confidence ?? call.promptConfidence,
             promptBasis: step.binding?.basis ?? call.promptBasis,
             allocation: {
@@ -429,6 +429,13 @@ export function buildAttributionSnapshot(input: SnapshotInput): ToolAttributionS
         stepKey: step.stepKey,
         sessionID: step.sessionID,
         assistantMessageID: step.assistantMessageID,
+        promptKey: step.binding?.promptKey ?? step.promptKey ?? null,
+        ...(step.binding?.confidence ?? step.promptConfidence
+          ? { promptConfidence: step.binding?.confidence ?? step.promptConfidence }
+          : {}),
+        ...(step.binding?.basis ?? step.promptBasis
+          ? { promptBasis: step.binding?.basis ?? step.promptBasis }
+          : {}),
         measuredOutput: step.output,
         allocation,
         toolCalls,
