@@ -141,8 +141,7 @@ JSONL as project data and scan it before sharing.
 - Escape dismissal of the TUI dialog is not verified; config-option propagation
   to the TUI plugin was not observed under 2.4.2 (the environment override
   works).
-- No packaging, LICENSE, CI, fresh-clone matrix, release or public installation
-  path exists yet.
+- No packaging configuration, CI, fresh-clone validation matrix, release workflow or public installation path exists yet. The repository is MIT-licensed; publication infrastructure remains incomplete.
 
 ## Verification status
 
@@ -157,4 +156,4 @@ known limitations.
 
 ## License
 
-No license has been added; the repository is private and unpublished.
+MIT License. See [LICENSE](LICENSE). The repository is private and unpublished; licensing applies if it is published later.

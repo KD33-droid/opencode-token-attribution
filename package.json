@@ -10,8 +10,9 @@
     "report": "node scripts/report.ts"
   },
   "devDependencies": {
-    "@opencode/plugin": "2.4.1",
+    "@opencode/plugin": "^2.4.3",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0"
-  }
+  },
+  "license": "MIT"
 }
