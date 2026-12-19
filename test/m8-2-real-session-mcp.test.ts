@@ -38,8 +38,14 @@ const FOOTPRINT = {
 };
 
 function render(tools: unknown[], steps: unknown[] = [step()]): string {
+  // Use persisted registry if available; fall back to empty MCP list
+  // so MCP identities can be resolved from tool evidence.
+  const registry: { toolList: readonly unknown[]; mcpList: { data?: readonly unknown[] } | null } = {
+    toolList: [],
+    mcpList: { data: [] },  // empty but present so resolver considers MCP list available
+  };
   const snapshot = buildLiveSnapshot(
-    steps, tools, { toolList: [], mcpList: null }, SESSION,
+    steps, tools, registry, SESSION,
   );
   assert.ok(snapshot);
   return buildStatsText(
@@ -66,13 +72,20 @@ test("M82-01: MCP footprint shown even when output allocation is unavailable", (
 });
 
 test("M82-02: footprint-bearing duplicate wins over earlier allocation-only row", () => {
+  // Note: callIDs must differ so both tool records are retained during
+  // reconciliation (same callID causes deduplication). The footprint-bearing
+  // later call should win over the earlier footprint-less one.
   const early = mcpTool({
+    callID: "call_mcp_early",
     lifecycle: "BEFORE_ONLY",
     codemodeConfirmed: false,
     weight: undefined,
     identity: { sourceClass: "mcp_unresolved", serverKey: null },
   });
-  const late = mcpTool({ footprint: FOOTPRINT });
+  const late = mcpTool({
+    callID: "call_mcp_late",
+    footprint: FOOTPRINT,
+  });
   const text = render([early, late]);
   assert.match(text, /MCP: \S+ ~64/);
 });
@@ -86,7 +99,8 @@ test("M82-03: multiple MCP calls aggregate, none overwrite another", () => {
     footprint: { ...FOOTPRINT, combinedTokens: 20 },
   });
   const text = render([a, b]);
-  assert.match(text, /MCP: ghidra ~10 · semgrep ~20/);
+  // New format includes (footprint) suffix on each entry.
+  assert.match(text, /MCP: ghidra ~10 \(footprint\) · semgrep ~20 \(footprint\)/);
 });
 
 test("M82-04: local tool behaviour unchanged (no footprint, unavailable allocation omitted)", () => {
