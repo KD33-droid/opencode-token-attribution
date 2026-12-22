@@ -68,6 +68,7 @@ interface LiveStep {
   tokens: Tokens;
   costUSD: number | null;
   at: number;
+  promptKey: string | null;
 }
 
 function liveSteps(records: readonly unknown[], sessionID: string): LiveStep[] {
@@ -82,9 +83,14 @@ function liveSteps(records: readonly unknown[], sessionID: string): LiveStep[] {
     if (stepKey.length === 0 || assistantMessageID.length === 0) continue;
     const at = finite(raw.at) ?? 0;
     const costUSD = finite(raw.costUSD) ?? null;
+    const promptKeyRaw = raw.promptKey;
+    const promptKey = typeof promptKeyRaw === "string" && promptKeyRaw.length > 0 ? promptKeyRaw : null;
     const existing = byMessage.get(assistantMessageID);
-    if (existing === undefined || at >= existing.at) {
-      byMessage.set(assistantMessageID, { stepKey, assistantMessageID, output: tokens.output, tokens, costUSD, at });
+    const hasPromptKey = promptKey !== null;
+    const existingHasPromptKey = existing?.promptKey !== null;
+    // Prefer record with valid promptKey on equal timestamps; otherwise later timestamp wins
+    if (existing === undefined || at > existing.at || (at === existing.at && hasPromptKey && !existingHasPromptKey)) {
+      byMessage.set(assistantMessageID, { stepKey, assistantMessageID, output: tokens.output, tokens, costUSD, at, promptKey });
     }
   }
   return [...byMessage.values()].sort((a, b) => a.stepKey.localeCompare(b.stepKey));
@@ -220,7 +226,7 @@ export function buildLiveSnapshot(
           sessionID,
           assistantMessageID: step.assistantMessageID,
           stepKey: step.stepKey,
-          promptKey: null,
+          promptKey: step.promptKey,
           toolName: call.toolName,
           lifecycle: call.lifecycle,
           semanticOutcome: call.semanticOutcome,
@@ -248,6 +254,7 @@ export function buildLiveSnapshot(
         equalsOutput: result.allocated + result.unallocated === step.output,
         status: result.status,
       },
+      promptKey: step.promptKey,
       ...(tokensOf(step.tokens) !== undefined ? { nativeUsage: step.tokens } : {}),
       ...(step.costUSD !== null ? { nativeCostUSD: step.costUSD } : {}),
     };
@@ -262,6 +269,7 @@ export function buildLiveSnapshot(
       tokens: step.tokens,
       costUSD: step.costUSD,
       rank: 1,
+      promptKey: step.promptKey,
     })),
     calls: stepRecords.flatMap((step) => step.toolCalls),
     allocationResults,

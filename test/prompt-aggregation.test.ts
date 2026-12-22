@@ -43,15 +43,15 @@ describe("prompt aggregation", () => {
   });
 
   it("native shell call appears under Tools only", () => {
-    const call = mkCall({ toolName: "shell", identity: {}, footprint: { combinedTokens: 5 } });
+    const call = mkCall({ toolName: "shell", identity: {}, footprint: { combinedTokens: 5, method: "fallback_bytes_over_4_v1", classification: "estimated" } });
     const out = aggregateAttributionByPrompt([mkStep("s1:m1", [call])]);
     assert.equal(out.length, 1);
-    assert.ok(out[0].tools["shell"] !== undefined);
+    assert.ok(Object.keys(out[0].tools).some(k => k.startsWith("shell|")));
     assert.equal(Object.keys(out[0].mcp).length, 0);
   });
 
   it("resolved glab MCP call with completed footprint 39 appears under MCP only", () => {
-    const call = mkCall({ toolName: "glab", identity: { serverKey: "glab" }, footprint: { combinedTokens: 39 } });
+    const call = mkCall({ toolName: "glab", identity: { sourceClass: "mcp_probable", serverKey: "glab" }, footprint: { combinedTokens: 39, method: "fallback_bytes_over_4_v1", classification: "estimated" } });
     const out = aggregateAttributionByPrompt([mkStep("s1:m1", [call])]);
     assert.equal(out.length, 1);
     assert.equal(out[0].mcp["glab"], 39);
@@ -59,26 +59,30 @@ describe("prompt aggregation", () => {
   });
 
   it("native Tools and MCP calls distributed across steps appear together in one prompt summary", () => {
-    const c1 = mkCall({ callID: "c1", stepKey: "s1:m1", toolName: "shell", identity: {}, footprint: { combinedTokens: 5 } });
-    const c2 = mkCall({ callID: "c2", stepKey: "s1:m2", toolName: "glab", identity: { serverKey: "glab" }, footprint: { combinedTokens: 39 } });
+    const c1 = mkCall({ callID: "c1", stepKey: "s1:m1", toolName: "shell", identity: {}, footprint: { combinedTokens: 5, method: "fallback_bytes_over_4_v1", classification: "estimated" } });
+    const c2 = mkCall({ callID: "c2", stepKey: "s1:m2", toolName: "glab", identity: { sourceClass: "mcp_probable", serverKey: "glab" }, footprint: { combinedTokens: 39, method: "fallback_bytes_over_4_v1", classification: "estimated" } });
     const out = aggregateAttributionByPrompt([mkStep("s1:m1", [c1]), mkStep("s1:m2", [c2])]);
     assert.equal(out.length, 1);
-    assert.ok(out[0].tools["shell"] !== undefined);
+    assert.ok(Object.keys(out[0].tools).some(k => k.startsWith("shell|")));
     assert.equal(out[0].mcp["glab"], 39);
   });
 
   it("duplicate before/after lifecycle records for same call counted once preferring completed footprint", () => {
-    const c1 = mkCall({ callID: "c1", toolName: "shell", identity: {}, footprint: { combinedTokens: 5 } });
-    const c2 = mkCall({ callID: "c1", toolName: "shell", identity: {}, footprint: { combinedTokens: 9 } });
+    const c1 = mkCall({ callID: "c1", toolName: "shell", identity: {}, footprint: { combinedTokens: 5, method: "fallback_bytes_over_4_v1", classification: "estimated" } });
+    const c2 = mkCall({ callID: "c1", toolName: "shell", identity: {}, footprint: { combinedTokens: 9, method: "fallback_bytes_over_4_v1", classification: "estimated" } });
     const out = aggregateAttributionByPrompt([mkStep("s1:m1", [c1, c2])]);
-    assert.equal(out[0].tools["shell"], 9);
+    const shellKey = Object.keys(out[0].tools).find(k => k.startsWith("shell|"));
+    assert.ok(shellKey !== undefined);
+    assert.equal(out[0].tools[shellKey], 9);
   });
 
   it("independent repeated calls to same tool aggregated", () => {
-    const c1 = mkCall({ callID: "c1", toolName: "shell", identity: {}, footprint: { combinedTokens: 5 } });
-    const c2 = mkCall({ callID: "c2", toolName: "shell", identity: {}, footprint: { combinedTokens: 7 } });
+    const c1 = mkCall({ callID: "c1", toolName: "shell", identity: {}, footprint: { combinedTokens: 5, method: "fallback_bytes_over_4_v1", classification: "estimated" } });
+    const c2 = mkCall({ callID: "c2", toolName: "shell", identity: {}, footprint: { combinedTokens: 7, method: "fallback_bytes_over_4_v1", classification: "estimated" } });
     const out = aggregateAttributionByPrompt([mkStep("s1:m1", [c1, c2])]);
-    assert.equal(out[0].tools["shell"], 12);
+    const shellKey = Object.keys(out[0].tools).find(k => k.startsWith("shell|"));
+    assert.ok(shellKey !== undefined);
+    assert.equal(out[0].tools[shellKey], 12);
   });
 
   it("missing footprints use valid estimated allocation fallback without fabricating zero", () => {

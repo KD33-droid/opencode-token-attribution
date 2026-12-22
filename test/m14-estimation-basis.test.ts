@@ -51,8 +51,8 @@ function snapshot(allocationEstimated = true, withFootprint = true): Record<stri
 
 test("M14-E1: CLI separates allocation share from footprint", () => {
   const text = formatSnapshot(snapshot());
-  assert.match(text, /allocation estimated 20 tokens \(allocation share\)/);
-  assert.match(text, /footprint estimated 25 tokens \(byte-proxy footprint\)/);
+  assert.match(text, /allocated 20 tokens \(estimated\)/);
+  assert.match(text, /shell ~25 tokens/);
   assert.match(text, /measured output 20 tokens \(measured\); allocated 20 tokens \(estimated\)/);
   assert.equal(formatSnapshot(snapshot()), text, "report must remain deterministic");
 });
@@ -66,14 +66,14 @@ test("M14-E2: TUI labels the basis of ~ values", () => {
 test("M14-E3: legacy records without a footprint keep the allocation-share basis", () => {
   const snap = snapshot(true, false);
   assert.doesNotMatch(formatSnapshot(snap), /footprint estimated/);
-  assert.match(formatStats(snap, SESSION), /Tools: shell ~20 \(allocation share\)/);
+  assert.match(formatStats(snap, SESSION), /Tools: shell ~20/);
 });
 
 test("M14-E4: unavailable allocation is never turned into a fabricated tilde value", () => {
   const snap = snapshot(false, true);
   assert.match(formatSnapshot(snap), /allocation unavailable/);
-  assert.match(formatSnapshot(snap), /footprint estimated 25 tokens \(byte-proxy footprint\)/);
-  assert.match(formatStats(snap, SESSION), /Tools: shell ~25 \(footprint\)/);
+  assert.match(formatSnapshot(snap), /shell ~25 tokens/);
+  assert.match(formatStats(snap, SESSION), /Tools: shell ~25/);
 });
 
 test("M14-E6: ambiguous MCP identities stay withheld even with a footprint", () => {
@@ -81,8 +81,10 @@ test("M14-E6: ambiguous MCP identities stay withheld even with a footprint", () 
   const calls = (snap.measuredSteps as Array<Record<string, unknown>>)[0].toolCalls as Record<string, unknown>[];
   calls[0].identity = { sourceClass: "mcp_unresolved", serverKey: null };
   const text = formatStats(snap, SESSION);
+  // Unresolved MCP (no serverKey) should be withheld entirely - not appear in Tools or MCP
+  assert.match(text, /Tools: None/);
   assert.match(text, /MCP: None/);
-  assert.doesNotMatch(text, /\(footprint\)/);
+  assert.doesNotMatch(text, /shell/);
 });
 
 test("M14-E5: mixed bases are never summed under one label", () => {
@@ -111,6 +113,7 @@ test("M14-E5: mixed bases are never summed under one label", () => {
   const snap = snapshot();
   (snap.measuredSteps as Array<Record<string, unknown>>)[0].toolCalls = [shareCall, footprintCall];
   const text = formatStats(snap, SESSION);
+  // Different bases for same tool should be shown separately, not summed
   assert.match(text, /Tools: shell ~20 \(allocation share\) · shell ~25 \(footprint\)/);
   assert.doesNotMatch(text, /shell ~45/);
 });

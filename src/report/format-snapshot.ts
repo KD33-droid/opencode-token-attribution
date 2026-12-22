@@ -17,6 +17,8 @@
  */
 import { isValidFootprint } from "../estimation/footprint.ts";
 import { safeScalar } from "../privacy/scalars.ts";
+import { aggregateAttributionByPrompt } from "./prompt-aggregation.ts";
+import type { StepAttributionRecord } from "./types.ts";
 
 const UNKNOWN = "unknown";
 
@@ -482,6 +484,7 @@ function deltaText(current: number, previous: number | undefined): string {
 interface UsageEntry {
   name: string;
   tokens: number;
+  toolKey?: string;
 }
 
 /**
@@ -570,10 +573,15 @@ function estimatedUsage(step: Record<string, unknown>, mcp: boolean): UsageEntry
     .sort((a, b) => cmp(a.name, b.name));
 }
 
-function renderUsage(entries: UsageEntry[]): string {
+function renderUsage(entries: UsageEntry[], basisMap?: Record<string, "footprint" | "allocation share" | "unavailable">): string {
   return entries.length === 0
     ? "None"
-    : entries.map((entry) => `${entry.name} ~${count(entry.tokens)}`).join(" · ");
+    : entries.map((entry) => {
+        const lookupKey = entry.toolKey ?? entry.name;
+        const basis = basisMap?.[lookupKey];
+        const suffix = basis ? ` (${basis})` : "";
+        return `${entry.name} ~${count(entry.tokens)}${suffix}`;
+      }).join(" · ");
 }
 
 /**
@@ -595,20 +603,47 @@ export function formatStats(snapshot: unknown, currentSessionID: string): string
     .sort((a, b) => cmp(scalar(a.stepKey), scalar(b.stepKey)));
   if (steps.length === 0) return [...heading, "No completed prompts for this session yet."].join("\n");
 
+  // Group steps by promptKey for merged display
+  const promptGroups = aggregateAttributionByPrompt(steps as unknown as StepAttributionRecord[]);
+
   const lines = [...heading];
   let previousInput: number | undefined;
-  steps.forEach((step, index) => {
-    const input = promptInput(step);
-    if (input === UNKNOWN) {
-      lines.push(`Prompt ${index + 1} — token usage unavailable`);
+  let promptIndex = 0;
+  promptGroups.forEach((group) => {
+    if (group.unattributed) {
+      const input = group.nativeUsage?.input ?? UNKNOWN;
+      const tokenText = input === UNKNOWN ? "token usage unavailable" : `${count(input)} tokens`;
+      lines.push(`Unattributed steps — ${tokenText}`);
     } else {
-      const value = input as number;
-      lines.push(`Prompt ${index + 1} — ${count(value)} tokens${deltaText(value, previousInput)}`);
-      // Only comparable native input values establish the next delta baseline.
-      previousInput = value;
+      promptIndex += 1;
+      const input = group.nativeUsage?.input ?? UNKNOWN;
+      if (input === UNKNOWN) {
+        lines.push(`Prompt ${promptIndex} — token usage unavailable`);
+      } else {
+        const value = input as number;
+        lines.push(`Prompt ${promptIndex} — ${count(value)} tokens${deltaText(value, previousInput)}`);
+        // Only comparable native input values establish the next delta baseline.
+        previousInput = value;
+      }
     }
-    lines.push(`  Tools: ${renderUsage(estimatedUsage(step, false))}`);
-    lines.push(`  MCP: ${renderUsage(estimatedUsage(step, true))}`);
+    // Render tool usage for this prompt group
+    const toolEntries: { name: string; tokens: number; toolKey: string }[] = [];
+    for (const [toolKey, tokens] of Object.entries(group.tools)) {
+      if (tokens > 0) {
+        const pipeIdx = toolKey.indexOf("|");
+        const displayName = pipeIdx >= 0 ? toolKey.slice(0, pipeIdx) : toolKey;
+        toolEntries.push({ name: displayName, tokens, toolKey });
+      }
+    }
+    toolEntries.sort((a, b) => cmp(a.name, b.name));
+    lines.push(`  Tools: ${renderUsage(toolEntries, group.toolBasis)}`);
+    // Render MCP usage for this prompt group
+    const mcpEntries: { name: string; tokens: number }[] = [];
+    for (const [name, tokens] of Object.entries(group.mcp)) {
+      if (tokens > 0) mcpEntries.push({ name, tokens });
+    }
+    mcpEntries.sort((a, b) => cmp(a.name, b.name));
+    lines.push(`  MCP: ${renderUsage(mcpEntries, group.mcpBasis)}`);
   });
   return lines.join("\n");
 }

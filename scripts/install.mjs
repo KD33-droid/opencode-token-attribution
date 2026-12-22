@@ -21,7 +21,7 @@ import {
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN_REL = "plugins/token-attribution-correlator";
 const MARKER = ".m9-installed";
-const SKIP = new Set([".git", "node_modules", ".smoke", "logs", "tmp"]);
+const SKIP = new Set([".git", "node_modules", ".smoke", "logs", "tmp", "docs\/github-push-authentication-diagnosis.md"]);
 
 function args(argv) {
   const out = { config: null, installDir: null, skipDeps: false, help: false };
