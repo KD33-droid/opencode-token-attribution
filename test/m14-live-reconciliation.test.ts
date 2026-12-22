@@ -44,25 +44,17 @@ function row(overrides: Record<string, unknown>): Record<string, unknown> {
 
 /** Five emitted rows for one native call across two differing messageIDs. */
 function emittedRows(): Record<string, unknown>[] {
-  const durable = { aggregateID: "agg_m14", seq: 2, version: 1 };
   return [
     row({
       assistantMessageID: DURABLE_MSG,
       lifecycle: "BEFORE_ONLY",
       startedOrdinal: 1,
-      durable: { ...durable, seq: 1 },
+      durable: { aggregateID: "agg_m14", seq: 1 },
       evidence: ["durable.input_started"],
-    }),
-    row({
-      assistantMessageID: DURABLE_MSG,
-      lifecycle: "RUNNING",
-      durable,
-      evidence: ["durable.called"],
     }),
     row({
       assistantMessageID: HOOK_MSG,
       lifecycle: "BEFORE_ONLY",
-      codemodeConfirmed: true,
       startedOrdinal: 2,
       weight: { ok: true, bytes: 40 },
       evidence: ["hook.before"],
@@ -78,8 +70,17 @@ function emittedRows(): Record<string, unknown>[] {
     }),
     row({
       assistantMessageID: HOOK_MSG,
+      lifecycle: "RUNNING",
+      codemodeConfirmed: false,
+      startedOrdinal: 2,
+      weight: { ok: true, bytes: 40 },
+      namespaceRaw: "shell",
+      evidence: ["hook.before"],
+    }),
+    row({
+      assistantMessageID: HOOK_MSG,
       lifecycle: "COMPLETED_LIFECYCLE",
-      codemodeConfirmed: true,
+      codemodeConfirmed: false,
       startedOrdinal: 2,
       weight: { ok: true, bytes: 40 },
       semanticOutcome: "lifecycle_completed_unknown",

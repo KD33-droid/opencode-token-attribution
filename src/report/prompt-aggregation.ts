@@ -1,5 +1,6 @@
 import { groupStepsByPrompt } from "./prompt-group.ts";
 import type { StepAttributionRecord } from "./types.ts";
+import { isValidFootprint } from "../estimation/footprint.ts";
 
 type Confidence = "high" | "medium" | "low";
 
@@ -28,6 +29,11 @@ function unattributedBasis(step: StepAttributionRecord): string | undefined {
   return undefined;
 }
 
+type Basis = "footprint" | "allocation share" | "unavailable";
+
+/** Internal key format: "toolName|basis" for native tools to keep bases separate (M14-E5) */
+type ToolKey = string;
+
 export interface PromptAttributionRecord {
   sessionID: string;
   promptKey?: string | null;
@@ -36,8 +42,10 @@ export interface PromptAttributionRecord {
   stepKeys: string[];
   measuredOutput: number;
   nativeUsage?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } };
-  tools: Record<string, number>;
+  tools: Record<ToolKey, number>;
+  toolBasis: Record<ToolKey, Basis>;
   mcp: Record<string, number>;
+  mcpBasis: Record<string, Basis>;
   callIDs: string[];
   /** Weakest observed binding confidence; absent when no binding was carried. */
   confidence?: Confidence;
@@ -77,7 +85,9 @@ export function aggregateAttributionByPrompt(steps: readonly StepAttributionReco
   for (const g of grouped) {
     const recs = g.steps.map((s) => byKey.get(s.stepKey)).filter((s): s is StepAttributionRecord => s !== undefined);
     const tools: Record<string, number> = {};
+    const toolBasis: Record<string, Basis> = {};
     const mcp: Record<string, number> = {};
+    const mcpBasis: Record<string, Basis> = {};
     const callIDs: string[] = [];
     const seen = new Set<string>();
     let measuredOutput = 0;
@@ -85,9 +95,30 @@ export function aggregateAttributionByPrompt(steps: readonly StepAttributionReco
     let hasNative = false;
     let confidence: Confidence | undefined;
     let basis: string | undefined;
+
+    // Determine if any step has nativeUsage with invalid fields (mirror parent short-circuit for invalid data)
+    // Steps without nativeUsage are skipped (no contribution, no short-circuit)
+    let hasInvalidNative = false;
+    for (const r of recs) {
+      const usage = r.nativeUsage;
+      if (usage) {
+        // nativeUsage exists - validate all fields
+        if (typeof usage.input !== "number" || !Number.isFinite(usage.input)
+            || typeof usage.output !== "number" || !Number.isFinite(usage.output)
+            || typeof usage.reasoning !== "number" || !Number.isFinite(usage.reasoning)
+            || !usage.cache
+            || typeof usage.cache.read !== "number" || !Number.isFinite(usage.cache.read)
+            || typeof usage.cache.write !== "number" || !Number.isFinite(usage.cache.write)) {
+          hasInvalidNative = true;
+          break;
+        }
+      }
+      // If usage is undefined/missing, skip (no contribution, no short-circuit)
+    }
+
     for (const r of recs) {
       measuredOutput += r.measuredOutput;
-      if (r.nativeUsage) {
+      if (!hasInvalidNative && r.nativeUsage) {
         hasNative = true;
         input += r.nativeUsage.input;
         output += r.nativeUsage.output;
@@ -116,17 +147,33 @@ export function aggregateAttributionByPrompt(steps: readonly StepAttributionReco
         callIDs.push(c.callID);
         const fp = c.footprint;
         const toolName = c.toolName;
-        const isMcp = c.identity && typeof c.identity === "object" && "serverKey" in c.identity && typeof (c.identity as { serverKey?: unknown }).serverKey === "string";
-        if (toolName && !isMcp) {
-          const v = fp?.combinedTokens ?? 0;
-          tools[toolName] = (tools[toolName] ?? 0) + v;
-        }
-        if (c.identity && typeof c.identity === "object" && "serverKey" in c.identity) {
-          const server = (c.identity as { serverKey?: string }).serverKey;
-          if (typeof server === "string") {
-            const v = fp?.combinedTokens ?? 0;
-            mcp[server] = (mcp[server] ?? 0) + v;
+        const sourceClass = c.identity && typeof c.identity === "object" && typeof c.identity.sourceClass === "string"
+          ? c.identity.sourceClass
+          : "";
+        const isMcp = sourceClass.startsWith("mcp_");
+        const serverKey = c.identity && typeof c.identity === "object" && typeof c.identity.serverKey === "string"
+          ? c.identity.serverKey
+          : "";
+        const hasFootprint = isValidFootprint(fp);
+        const allocationTokens = c.allocation?.row?.allocated;
+        const hasAllocation = allocationTokens !== undefined && typeof allocationTokens === "number" && Number.isFinite(allocationTokens);
+        const basis: Basis = hasFootprint ? "footprint" : (hasAllocation ? "allocation share" : "unavailable");
+        const v = hasFootprint ? (fp.combinedTokens as number) : (hasAllocation ? allocationTokens : 0);
+
+        if (isMcp) {
+          // MCP calls: only include if serverKey is a valid non-empty string (resolved)
+          // Unresolved MCP identities (serverKey null/empty) are withheld entirely
+          if (serverKey.length > 0) {
+            mcp[serverKey] = (mcp[serverKey] ?? 0) + v;
+            const existingBasis = mcpBasis[serverKey];
+            if (existingBasis !== "footprint") mcpBasis[serverKey] = basis;
           }
+          // Unresolved MCP (no serverKey) is silently withheld - no attribution
+        } else if (toolName) {
+          // Native tools: track by (toolName, basis) to keep different bases separate (M14-E5)
+          const toolKey = `${toolName}|${basis}`;
+          tools[toolKey] = (tools[toolKey] ?? 0) + v;
+          toolBasis[toolKey] = basis;
         }
       }
     }
@@ -137,7 +184,9 @@ export function aggregateAttributionByPrompt(steps: readonly StepAttributionReco
       stepKeys: recs.map((r) => r.stepKey),
       measuredOutput,
       tools,
+      toolBasis,
       mcp,
+      mcpBasis,
       callIDs,
     };
     if (hasNative) record.nativeUsage = { input, output, reasoning, cache: { read: cacheRead, write: cacheWrite } };
